@@ -345,7 +345,10 @@ test('POST /view saves validated flow and arch data; rejects bad schema and toke
     assert.equal(r1.status, 200);
     const body1 = await r1.json();
     assert.equal(body1.ok, true);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(aDir, 'flow.json'), 'utf8')), flow);
+    const savedFlow = JSON.parse(fs.readFileSync(path.join(aDir, 'flow.json'), 'utf8'));
+    assert.equal(savedFlow.flows.length, 1);
+    assert.equal(savedFlow.flows[0].id, 'default');
+    assert.deepEqual(savedFlow.flows[0].nodes, flow.nodes);
     const arch = { nodes: [{ id: 'svc', kind: 'service', label: 'Svc' }], edges: [], groups: [{ id: 'g', label: 'GCP', members: ['svc'] }] };
     const r2 = await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'arch', data: arch }) });
     assert.equal(r2.status, 200);
@@ -356,5 +359,39 @@ test('POST /view saves validated flow and arch data; rejects bad schema and toke
     assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'erd', data: { tables: [{ id: 't' }] } }) })).status, 400);
     assert.equal((await fetch(url + '/m/a/flow.html')).status, 200);
     assert.equal(fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8').trim().split('\n').length, 2);
+  } finally { child.kill(); }
+});
+
+test('flow view supports multiple anchored flows and rejects duplicate ids / bad anchors', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' }, { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const doc = { flows: [
+      { id: 'f-login', title: 'Login', anchor: { view: 'mind', node: 'auth' }, nodes: [{ id: 'auth', label: 'Auth', kind: 'start' }, { id: 'ok', label: 'OK', kind: 'process' }], edges: [{ from: 'auth', to: 'ok' }] },
+      { id: 'f-refresh', title: 'Refresh', anchor: { view: 'mind', node: 'auth' }, nodes: [{ id: 'auth', label: 'Auth', kind: 'start' }], edges: [] },
+    ] };
+    const r = await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: doc }) });
+    assert.equal(r.status, 200);
+    const saved = JSON.parse(fs.readFileSync(path.join(aDir, 'flow.json'), 'utf8'));
+    assert.equal(saved.flows.length, 2);
+    assert.equal(saved.flows[0].anchor.node, 'auth');
+    assert.equal(saved.flows[1].id, 'f-refresh');
+    const dup = { flows: [doc.flows[0], doc.flows[0]] };
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: dup }) })).status, 400);
+    const badAnchor = { flows: [{ id: 'f1', title: 'x', anchor: { view: 'nope', node: 'auth' }, nodes: [], edges: [] }] };
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: badAnchor }) })).status, 400);
+  } finally { child.kill(); }
+});
+
+test('flow view accepts flows with anchor null (legacy normalized) and rejects malformed anchor', async () => {
+  const root = tmpRoot();
+  makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' }, { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const doc = { title: 'F', flows: [{ id: 'default', title: 'F', anchor: null, nodes: [{ id: 'n1', label: 'N1', kind: 'process' }], edges: [] }] };
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: doc }) })).status, 200);
+    const bad = { flows: [{ id: 'f1', title: 'x', anchor: 'mind:auth', nodes: [], edges: [] }] };
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: bad }) })).status, 400);
   } finally { child.kill(); }
 });

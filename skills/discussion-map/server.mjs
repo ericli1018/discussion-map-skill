@@ -306,7 +306,7 @@ function validateFlowGraph(flow) {
   if (!flow || typeof flow !== 'object') return 'flow must be object';
   if (!Array.isArray(flow.nodes)) return 'nodes must be array';
   if (flow.edges !== undefined && !Array.isArray(flow.edges)) return 'edges must be array';
-  if (flow.anchor !== undefined) {
+  if (flow.anchor !== undefined && flow.anchor !== null) {
     const a = flow.anchor;
     if (!a || typeof a !== 'object' || !VIEWS.includes(a.view) || !(a.node === null || typeof a.node === 'string')) return 'bad anchor';
   }
