@@ -8,6 +8,8 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 - **Browser → Claude**: Map edits auto-save (debounced `POST /submit`) and chat messages write `events.log`; that session's `Monitor` receives `MAP EVENT ...` and only that session reacts.
 - **Floating draggable chat panel** inside the HTML for the topic conversation.
 - **Multi-view topics for large projects**: independent flowchart / architecture / roadmap / ERD views can share identity through `entities.json` (label/note/color + type/status/owner) and typed `links.json` relations (`implements`, `dependsOn`, `tests`, …); a built-in linter reports missing entities, dangling links, trace gaps and open decisions.
+- **Right-click editing** in the flow / architecture views: rename, connect, change kind, delete nodes/edges/flows/groups, drag, pan and zoom with saved layout.
+- **Multilingual UI** in English, Traditional Chinese, Simplified Chinese and Japanese (auto-detected), with a synced auto / light / dark theme.
 - **Clicking a node** instantly shows "Discussing: <label>" in the panel and attaches `nodeId`/`label` to the next message — clicking **never** notifies or wakes the Claude session. Only map edits (auto-sync) and chat messages do.
 - Reopen VSCode → server auto-wakes via an optional `folderOpen` task → bookmark `http://127.0.0.1:8788/` → say "continue discussion" to resume, read unread events, and take ownership.
 
@@ -15,7 +17,7 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 
 ![Discussion map overview](screenshots/overview.png)
 
-*Light view with a selected node and the floating Discussion panel.*
+*Map view with a selected node, chat context chip and the floating Discussion panel. Map edits auto-save; there is no Submit button.*
 
 ![Dark theme with sub-labels](screenshots/dark.png)
 
@@ -23,7 +25,15 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 
 ![Context menu](screenshots/context-menu.png)
 
-*Right-click a node to change color, favorite, rename, or delete it.*
+*Right-click a map node to change color, star it, rename or delete it, or add it to a Flowchart / Architecture view.*
+
+![Flowchart viewer](screenshots/flowchart.png)
+
+*Built-in Flowchart view: flow chips, localized node kinds, edge labels and right-click node menu (rename, connect, change kind, delete).*
+
+![Architecture viewer](screenshots/architecture.png)
+
+*Built-in Architecture view: localized node kinds, edge-style legend (Sync / Async / Optional / Hot), groups and draggable nodes with saved layout.*
 
 ## Install
 
@@ -49,11 +59,37 @@ Node.js 22+ is required (built-in modules only; no npm dependencies).
 
 ## Usage
 
-- New topic: ask Claude "open a discussion map for X" (or "map out X").
-- Resume after reopening VSCode: say "continue discussion" (or "resume <slug>").
-- Topic home page: `http://127.0.0.1:8788/` (lists topics with unread counts).
-- Port override: set `DISCUSSION_MAP_PORT` (default `8788`).
-- Manual control: `node <skill-dir>/server.mjs --ensure` / `--stop` where `<skill-dir>` is the skill's directory (`.claude/skills/discussion-map/` for manual install, or the plugin's `skills/discussion-map/`).
+### Start, resume and manage topics
+
+- **New topic**: ask Claude "open a discussion map for X" (or "map out X" / 「開一張討論地圖討論 X」). Claude creates `docs/discussions/<slug>/`, ensures the shared server is running and opens the page.
+- **Resume after reopening VSCode**: say "continue discussion" / 「繼續討論」 or `resume <slug>`. Claude lists unread events from `state/events.log`, reads them from `cursor.json` and takes ownership.
+- **Topic home page**: `http://127.0.0.1:8788/` lists all topics with titles, update time, unread counts and search across topics, entities and nodes.
+- **Port override**: set `DISCUSSION_MAP_PORT` (default `8788`).
+- **Manual server control**: `node <skill-dir>/server.mjs --ensure` / `--stop`, where `<skill-dir>` is `.claude/skills/discussion-map/` for manual install or the plugin's `skills/discussion-map/`.
+
+### Mind map
+
+- **Move around**: drag empty space to pan; scroll the wheel to zoom. The topbar has back-to-topics, help (operations popover), reset layout, show/hide sub-labels and one theme button cycling `auto → light → dark` (shared across pages).
+- **Edit nodes**: double-click to rename; press `Tab` to add a child, `Enter` to add a sibling, `Delete` / `Backspace` to remove the selected node. Drag non-root nodes to move them.
+- **Right-click a node**: change color, toggle favorite, rename, delete, add to a Flowchart (`Flowchart…` flow picker) or add to Architecture.
+- **Auto-save**: every edit is saved to the server after a 400 ms debounce (pending saves flush on page close and retry with backoff if the server fails); there is no Submit button. Each save writes `events.log` so the session's Monitor receives `MAP EVENT`.
+- **Discussion panel**: click a node to show "Discussing: <label>" and attach its `nodeId` / `label` to the next message; click blank canvas to clear the selection. Clicking a node **never** notifies Claude — only map edits (auto-sync) and sent messages do. The panel is draggable and collapsible; send with the button or `Ctrl+Enter`; messages can be sent without selecting a node.
+
+### Flowchart and architecture views
+
+- Use the second topbar row tabs: **Map / Roadmap / Arch / Flow / ERD / Trace** (also on the home page and every view page).
+- **Create from the mind map**: right-click a mind node → `Flowchart…` lists existing flows and `＋ New flow…`; a node can anchor multiple flows. Choose a flow to add the node (same id/entity) or create a new flow anchored to that mind node. `Add to Architecture` adds the node to `arch.json`.
+- **Flowchart viewer**:
+  - Flow chips at the top switch flows; drag nodes, drag background to pan, wheel to zoom (layout is saved).
+  - Right-click a node: rename, connect to another node, change kind (Start / End / Process / Decision), or delete it (also `Delete` / `Backspace` on the selected node).
+  - Right-click an edge or edge label: delete edge. Right-click empty canvas or a flow chip: add a node or delete that flow (with confirmation).
+- **Architecture viewer**:
+  - Node kinds: Service / Datastore / Queue / External / Actor. Right-click a node to rename, connect, change kind or delete it.
+  - Right-click an edge to delete it; right-click a group row to delete the group.
+  - Edge styles (`arch.json` `edges[].style`): `sync` solid, `async` dashed, `optional` dotted, `hot` high-frequency path (shown in the legend).
+- **Roadmap / ERD / Trace**: the built-in viewer is read-only; ask Claude to edit them (or `POST /view`). Trace is derived live from `entities.json`, `links.json` and lint results.
+- **Entities, links and lint**: shared entities and typed relations connect views; run `node <skill-dir>/lint-topic.mjs docs/discussions/<slug>` or `GET /m/<slug>/lint` to find missing entities, dangling links, trace gaps and open decisions (see `skills/discussion-map/views.md`).
+- **Languages and theme**: UI text (including node kinds and edge-style labels) follows the browser language: English, Traditional Chinese, Simplified Chinese or Japanese; theme choice is shared across topic home and view pages.
 
 Optional `.vscode/tasks.json` in your repo (auto-ensure the shared server when VSCode opens the folder):
 
@@ -132,6 +168,9 @@ docs/discussions/*/meta.json
 - No clipboard fallback (local server only), no Artifact publishing.
 - One topic belongs to one session; tree-shaped data only.
 - Last write wins when Claude edits `data.json` while a map auto-save lands.
+- Built-in Roadmap and ERD viewers are read-only; edits go through Claude or `POST /view`.
+- Mind-map node drag positions are local to the browser session; the tree content itself auto-saves.
+- `hot` edge style is stored in `arch.json` and shown in the legend, but the built-in viewer currently draws it with the default line style.
 
 ## Open source credits
 
