@@ -50,7 +50,50 @@ license: MIT
 
 - `type: "submit"`：讀該主題 `data.json`，依內容回覆或更新 `data.json`（你的修改會即時推回畫面）。
 - `type: "message"`：處理留言（內含 `nodeId`/`label`），回覆時在 `chat.json` 的 `messages` append：`{ "id": "m<序號>-<時間>", "role": "claude", "text": "<回覆>", "nodeId": <原 nodeId 或 null>, "label": <原 label 或 null>, "ts": "<ISO>" }`。
+- `type: "entity"`／`type: "link"`：讀 `entities.json`／`links.json`，必要時更新對應視圖並跑 lint；回覆摘要。
 - 處理完事件後更新 `state/cursor.json` 為 `{ "lastIndex": <已讀到 events.log 第幾行> }`。
+
+## 進階：entity、links 與多視圖（大型專案）
+
+詳細 schema 見同目錄 `views.md`。原則是：**mind map 當主題骨架；flow／architecture／roadmap／ERD 是獨立檔案與頁面，透過共用 entity 與 links 串接**。
+
+### Entity（共用身分欄位）
+
+- 同一件事在不同視圖出現時，只建立一份 entity（`entities.json`），各視圖節點用 `"entity": "<id>"` 引用。共用 `label`／`note`／`color`；視圖專屬欄位（`kind`、edges、layout）留在各視圖檔案。
+- Entity 欄位：`label`（必填）、`note?`、`color?`、`type?`、`status?`、`owner?`
+  - `type`：`service`、`datastore`、`queue`、`external`、`actor`、`decision`、`requirement`、`risk`、`milestone`、`flow`、`topic`
+  - `status`：`proposed`、`pending`、`decided`、`deprecated`、`done`
+- 寫入：POST `/m/<slug>/entity?t=<token>`（body 同上 + 選填 `id`），或直接編輯 `entities.json`；SSE 會推 `event: entities` 給各視圖頁。
+- 建立／更新 entity 後，記得讓對應視圖節點加上 `entity` 引用（`data.json`／`flow.json`／`arch.json`／`roadmap.json`／`erd.json`）。
+
+### Links（typed relations）
+
+- 互相連結：`links.json`（`{links: [{id, from:{view,node}, to:{view,node}, relation, label?, note?}]}`），`view` ∈ `mind|flow|arch|roadmap|erd`，`node: null` 代表整個視圖。
+- `relation` ∈ `related`、`sameEntity`、`dependsOn`、`implements`、`blocks`、`owns`、`decides`、`tests`、`partOf`。
+- 寫入：POST `/m/<slug>/link?t=<token>` 或直接編輯 `links.json`；SSE `event: links`。
+- `sameEntity`：兩端節點要引用同一個 entity；`implements`／`tests`：讓 requirement entity 被 traceability 視圖認定為已覆蓋。
+
+### 獨立視圖頁面
+
+- 需要 flow／arch／roadmap／ERD 時，各自產生 `flow.json`+`flow.html`、`arch.json`+`arch.html`、`roadmap.json`+`roadmap.html`、`erd.json`+`erd.html`（規格見 `views.md`），`trace.html` 由 entities+links 衍生。
+- 頁面同樣遵守 `live-sync.md`；跨視圖選取上下文用 `view` + `nodeId`（例如 chat 內容註明「Flow › Login」），Submit 時以各視圖自己的資料送出（`kind: 'discussion-map-tree'` / `'discussion-map-flow'` / `'discussion-map-arch'` / ...）。
+- 連結跳轉：頁面上 `related`／`sameEntity` link 可做 chip 或 link 標記，點擊開對應 `/<view>.html`（可帶 `?focus=<nodeId>`）。
+
+### 一致性檢查（lint）
+
+- 每次改完 entities／links／任一視圖資料後，跑：
+  - `node <skill-dir>/lint-topic.mjs docs/discussions/<slug>`（`--json` 給 JSON；有 error 回 exit 1），或
+  - `GET /m/<slug>/lint`。
+- 檢查項：`missing-entity`、`orphan-entity`、`dangling-link`、`same-entity-mismatch`、`unknown-relation`、`unknown-type`、`unknown-status`、`trace-gap`、`open-decision`。
+- 回覆使用者前，把 error／warning 列出並提出修正；`trace-gap`（requirement 沒有 implements/tests link）與 `open-decision`（未決 decision）是大型專案最該主動提的兩項。
+
+### 大型專案規劃流程建議
+
+1. 在 mind map 建骨架，建立 requirement／decision entity（含 status、owner）。
+2. 需要流程時產 `flow.json`+`flow.html`；需要系統圖產 `arch.json`+`arch.html`；milestone 用 `roadmap.json`；資料模型用 `erd.json`。
+3. 用 links 把 requirement 接到 flow/arch 節點（`implements`/`tests`），把共用概念的節點指向同一 entity。
+4. 產 `trace.html` 看需求覆蓋與待決事項；跑 lint 修正 dangling／orphan／trace-gap。
+5. 回覆使用者時附上 lint 摘要與未決事項。
 
 ## Resume 流程（重開 VSCode／新 session）
 

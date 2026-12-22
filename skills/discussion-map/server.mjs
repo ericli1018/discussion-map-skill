@@ -4,8 +4,10 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { lintTopic, ENTITY_TYPES, ENTITY_STATUSES, RELATIONS, VIEWS } from './lint-topic.mjs';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ROOT_DEFAULT = path.resolve(process.cwd(), 'docs/discussions');
@@ -168,6 +170,8 @@ function handleSse(req, res, slug, meta) {
   if (data) sseLine(res, 'update', data);
   const chat = readJsonFile(path.join(topicDir(slug), 'chat.json'), { messages: [] });
   sseLine(res, 'chat', chat);
+  sseLine(res, 'entities', readEntities(slug));
+  sseLine(res, 'links', readLinks(slug));
   if (!clients.has(slug)) clients.set(slug, new Set());
   clients.get(slug).add(res);
   const heartbeat = setInterval(() => res.write(': ping\n\n'), 15000);
@@ -196,6 +200,106 @@ async function handleSubmit(req, res, slug, meta, token) {
   appendEvent(slug, { type: 'submit', slug, ts, nodeCount });
   push(slug, 'update', out);
   sendJson(res, 200, { ok: true });
+}
+
+function readEntities(slug) {
+  const doc = readJsonFile(path.join(topicDir(slug), 'entities.json'), { entities: {} });
+  if (!doc || typeof doc !== 'object' || !doc.entities || typeof doc.entities !== 'object') return { entities: {} };
+  return doc;
+}
+
+function readLinks(slug) {
+  const doc = readJsonFile(path.join(topicDir(slug), 'links.json'), { links: [] });
+  if (!doc || typeof doc !== 'object' || !Array.isArray(doc.links)) return { links: [] };
+  return doc;
+}
+
+function writeJsonAtomic(file, obj) {
+  const tmp = file + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+const ENTITY_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
+
+async function handleEntity(req, res, slug, meta, token) {
+  if (token !== meta.token) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
+  const body = await readBody(req, 8192);
+  if (body.tooLarge) { sendJson(res, 413, { ok: false, error: 'too large' }); return; }
+  let parsed;
+  try { parsed = JSON.parse(body.text); } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return; }
+  if (!parsed || typeof parsed !== 'object') { sendJson(res, 400, { ok: false, error: 'invalid entity' }); return; }
+  if (typeof parsed.label !== 'string' || !parsed.label.trim()) { sendJson(res, 400, { ok: false, error: 'label required' }); return; }
+  if (parsed.id !== undefined && (typeof parsed.id !== 'string' || !ENTITY_ID_RE.test(parsed.id))) {
+    sendJson(res, 400, { ok: false, error: 'invalid id' }); return;
+  }
+  if (parsed.type !== undefined && !ENTITY_TYPES.includes(parsed.type)) {
+    sendJson(res, 400, { ok: false, error: 'unknown type' }); return;
+  }
+  if (parsed.status !== undefined && !ENTITY_STATUSES.includes(parsed.status)) {
+    sendJson(res, 400, { ok: false, error: 'unknown status' }); return;
+  }
+  for (const k of ['note', 'color', 'owner']) {
+    if (parsed[k] !== undefined && typeof parsed[k] !== 'string') { sendJson(res, 400, { ok: false, error: k + ' must be string' }); return; }
+  }
+  const doc = readEntities(slug);
+  const id = parsed.id || ('e-' + crypto.randomBytes(4).toString('hex'));
+  const prev = doc.entities[id] || {};
+  const ts = new Date().toISOString();
+  const next = { ...prev };
+  for (const k of ['label', 'note', 'color', 'type', 'status', 'owner']) {
+    if (parsed[k] !== undefined) next[k] = parsed[k];
+  }
+  next.label = parsed.label.trim();
+  next.createdAt = prev.createdAt || ts;
+  next.updatedAt = ts;
+  doc.entities[id] = next;
+  writeJsonAtomic(path.join(topicDir(slug), 'entities.json'), doc);
+  appendEvent(slug, { type: 'entity', slug, entityId: id, action: prev.createdAt ? 'updated' : 'created', ts });
+  push(slug, 'entities', doc);
+  sendJson(res, 200, { ok: true, id });
+}
+
+const LINK_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
+
+async function handleLink(req, res, slug, meta, token) {
+  if (token !== meta.token) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
+  const body = await readBody(req, 8192);
+  if (body.tooLarge) { sendJson(res, 413, { ok: false, error: 'too large' }); return; }
+  let parsed;
+  try { parsed = JSON.parse(body.text); } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return; }
+  if (!parsed || typeof parsed !== 'object') { sendJson(res, 400, { ok: false, error: 'invalid link' }); return; }
+  if (parsed.id !== undefined && (typeof parsed.id !== 'string' || !LINK_ID_RE.test(parsed.id))) {
+    sendJson(res, 400, { ok: false, error: 'invalid id' }); return;
+  }
+  if (!RELATIONS.includes(parsed.relation)) { sendJson(res, 400, { ok: false, error: 'unknown relation' }); return; }
+  for (const endName of ['from', 'to']) {
+    const end = parsed[endName];
+    if (!end || typeof end !== 'object' || !VIEWS.includes(end.view) || !(end.node === null || typeof end.node === 'string')) {
+      sendJson(res, 400, { ok: false, error: 'invalid ' + endName }); return;
+    }
+  }
+  for (const k of ['label', 'note']) {
+    if (parsed[k] !== undefined && typeof parsed[k] !== 'string') { sendJson(res, 400, { ok: false, error: k + ' must be string' }); return; }
+  }
+  const doc = readLinks(slug);
+  const id = parsed.id || ('l-' + crypto.randomBytes(4).toString('hex'));
+  const ts = new Date().toISOString();
+  const link = {
+    id,
+    from: { view: parsed.from.view, node: parsed.from.node },
+    to: { view: parsed.to.view, node: parsed.to.node },
+    relation: parsed.relation,
+    ...(parsed.label !== undefined ? { label: parsed.label } : {}),
+    ...(parsed.note !== undefined ? { note: parsed.note } : {}),
+    createdAt: ts,
+  };
+  const idx = doc.links.findIndex((l) => l.id === id);
+  if (idx === -1) doc.links.push(link); else doc.links[idx] = link;
+  writeJsonAtomic(path.join(topicDir(slug), 'links.json'), doc);
+  appendEvent(slug, { type: 'link', slug, linkId: id, relation: link.relation, from: link.from, to: link.to, ts });
+  push(slug, 'links', doc);
+  sendJson(res, 200, { ok: true, id });
 }
 
 async function handleMessage(req, res, slug, meta, token) {
@@ -358,7 +462,7 @@ ${body}
     return;
   }
 
-  const pub = pathname.match(/^\/m\/([^/]+)\/(events|submit|message)$/);
+  const pub = pathname.match(/^\/m\/([^/]+)\/(events|submit|message|entity|link|lint)$/);
   if (pub) {
     const slug = pub[1];
     const action = pub[2];
@@ -374,11 +478,23 @@ ${body}
       try { await handleMessage(req, res, slug, meta, url.searchParams.get('t')); } catch (e) { sendJson(res, 500, { ok: false, error: e.message }); }
       return;
     }
+    if (action === 'entity' && req.method === 'POST') {
+      try { await handleEntity(req, res, slug, meta, url.searchParams.get('t')); } catch (e) { sendJson(res, 500, { ok: false, error: e.message }); }
+      return;
+    }
+    if (action === 'link' && req.method === 'POST') {
+      try { await handleLink(req, res, slug, meta, url.searchParams.get('t')); } catch (e) { sendJson(res, 500, { ok: false, error: e.message }); }
+      return;
+    }
+    if (action === 'lint' && req.method === 'GET') {
+      sendJson(res, 200, lintTopic(topicDir(slug)));
+      return;
+    }
     sendText(res, 404, 'not found');
     return;
   }
 
-  const m = pathname.match(/^\/m\/([^/]+)\/(?:(index\.html|data\.json|chat\.json))?$/);
+  const m = pathname.match(/^\/m\/([^/]+)\/(?:(index\.html|data\.json|chat\.json|entities\.json|links\.json|flow\.json|arch\.json|roadmap\.json|erd\.json|flow\.html|arch\.html|roadmap\.html|erd\.html|trace\.html))?$/);
   if (req.method === 'GET' && m) {
     const slug = m[1];
     const file = m[2] || 'index.html';
@@ -395,9 +511,19 @@ ${body}
       }
       return;
     }
-    if (file === 'data.json') {
+    if (file === 'entities.json') { sendJson(res, 200, readEntities(slug)); return; }
+    if (file === 'links.json') { sendJson(res, 200, readLinks(slug)); return; }
+    if (file.endsWith('.html')) {
       try {
-        const text = fs.readFileSync(path.join(dir, 'data.json'), 'utf8');
+        sendHtml(res, 200, fs.readFileSync(path.join(dir, file), 'utf8'));
+      } catch {
+        sendText(res, 404, 'not found');
+      }
+      return;
+    }
+    if (file !== 'index.html') {
+      try {
+        const text = fs.readFileSync(path.join(dir, file), 'utf8');
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(text);
       } catch {
@@ -472,7 +598,7 @@ const mtimes = new Map(); // slug -> { data, chat }
 setInterval(() => {
   for (const slug of listTopics()) {
     const dir = topicDir(slug);
-    for (const [kind, file, event] of [['data', 'data.json', 'update'], ['chat', 'chat.json', 'chat']]) {
+    for (const [kind, file, event] of [['data', 'data.json', 'update'], ['chat', 'chat.json', 'chat'], ['entities', 'entities.json', 'entities'], ['links', 'links.json', 'links']]) {
       let mt = 0;
       try { mt = fs.statSync(path.join(dir, file)).mtimeMs; } catch { mt = 0; }
       const rec = mtimes.get(slug) || {};

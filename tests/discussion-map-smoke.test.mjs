@@ -204,3 +204,94 @@ test('SSE poller retries when an intermediate data.json write is invalid JSON', 
     assert.match(text, /recovered/);
   } finally { ac.abort(); child.kill(); }
 });
+
+test('entity POST creates and updates entities; validates type, status, token', async () => {
+  const root = tmpRoot();
+  makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' }, { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const created = await fetch(url + '/m/a/entity?t=tokA', { method: 'POST', body: JSON.stringify({ label: 'Auth Service', type: 'service', note: 'handles login' }) });
+    assert.equal(created.status, 200);
+    const { id } = await created.json();
+    assert.match(id, /^e-[0-9a-f]{8}$/);
+    let doc = await fetch(url + '/m/a/entities.json').then((r) => r.json());
+    assert.equal(doc.entities[id].label, 'Auth Service');
+    assert.equal(doc.entities[id].type, 'service');
+    const updated = await fetch(url + '/m/a/entity?t=tokA', { method: 'POST', body: JSON.stringify({ id, label: 'Auth Service v2', status: 'decided', owner: 'team-a' }) });
+    assert.equal(updated.status, 200);
+    doc = await fetch(url + '/m/a/entities.json').then((r) => r.json());
+    assert.equal(doc.entities[id].label, 'Auth Service v2');
+    assert.equal(doc.entities[id].type, 'service');
+    assert.equal(doc.entities[id].status, 'decided');
+    assert.equal(doc.entities[id].owner, 'team-a');
+    assert.equal((await fetch(url + '/m/a/entity?t=bad', { method: 'POST', body: JSON.stringify({ label: 'x' }) })).status, 403);
+    assert.equal((await fetch(url + '/m/a/entity?t=tokA', { method: 'POST', body: JSON.stringify({ label: 'x', type: 'nope' }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/entity?t=tokA', { method: 'POST', body: JSON.stringify({ label: 'x', status: 'nope' }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/entity?t=tokA', { method: 'POST', body: JSON.stringify({ label: '   ' }) })).status, 400);
+    const ev = fs.readFileSync(path.join(root, 'a', 'state', 'events.log'), 'utf8').trim().split('\n');
+    assert.equal(ev.length, 2);
+    assert.equal(JSON.parse(ev[0]).type, 'entity');
+  } finally { child.kill(); }
+});
+
+test('link POST validates relation/views/token and lint reports consistency issues', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' },
+    { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [{ id: 'auth', label: 'Auth', entity: 'e_auth' }] } });
+  fs.writeFileSync(path.join(aDir, 'entities.json'), JSON.stringify({ entities: {
+    e_auth: { label: 'Auth', type: 'service' },
+    e_req: { label: 'Must login', type: 'requirement' },
+    e_orphan: { label: 'Pick DB', type: 'decision', status: 'pending' },
+  } }));
+  fs.writeFileSync(path.join(aDir, 'links.json'), JSON.stringify({ links: [
+    { id: 'l1', from: { view: 'mind', node: 'auth' }, to: { view: 'flow', node: 'missing' }, relation: 'related' },
+    { id: 'l2', from: { view: 'mind', node: 'ghost' }, to: { view: 'arch', node: 'x' }, relation: 'whatever' },
+  ] }));
+  const { child, url } = await startServer(root);
+  try {
+    const ok = await fetch(url + '/m/a/link?t=tokA', { method: 'POST', body: JSON.stringify({ from: { view: 'mind', node: 'auth' }, to: { view: 'arch', node: 'svc' }, relation: 'implements' }) });
+    assert.equal(ok.status, 200);
+    const { id } = await ok.json();
+    assert.match(id, /^l-[0-9a-f]{8}$/);
+    const links = await fetch(url + '/m/a/links.json').then((r) => r.json());
+    assert.equal(links.links.length, 3);
+    assert.equal(links.links[2].relation, 'implements');
+    assert.equal((await fetch(url + '/m/a/link?t=bad', { method: 'POST', body: JSON.stringify({ from: { view: 'mind', node: 'auth' }, to: { view: 'arch', node: 'svc' }, relation: 'related' }) })).status, 403);
+    assert.equal((await fetch(url + '/m/a/link?t=tokA', { method: 'POST', body: JSON.stringify({ from: { view: 'mind', node: 'auth' }, to: { view: 'arch', node: 'svc' }, relation: 'not-a-relation' }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/link?t=tokA', { method: 'POST', body: JSON.stringify({ from: { view: 'nope', node: 'auth' }, to: { view: 'arch', node: 'svc' }, relation: 'related' }) })).status, 400);
+
+    const lint = await fetch(url + '/m/a/lint').then((r) => r.json());
+    const codes = lint.issues.map((i) => i.code);
+    assert.equal(lint.ok, false);
+    assert.ok(codes.includes('dangling-link'));
+    assert.ok(codes.includes('unknown-relation'));
+    assert.ok(codes.includes('trace-gap'));
+    assert.ok(codes.includes('orphan-entity'));
+    assert.ok(codes.includes('open-decision'));
+    assert.equal(lint.summary.requirementsTotal, 1);
+    assert.equal(lint.summary.requirementsCovered, 0);
+    assert.equal(lint.summary.openDecisions, 1);
+  } finally { child.kill(); }
+});
+
+test('lint returns ok for a clean topic with covered requirement', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' },
+    { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [{ id: 'auth', label: 'Auth', entity: 'e_auth' }] } });
+  fs.writeFileSync(path.join(aDir, 'arch.json'), JSON.stringify({ nodes: [{ id: 'svc', label: 'Auth Service', entity: 'e_auth', kind: 'service' }], edges: [] }));
+  fs.writeFileSync(path.join(aDir, 'flow.json'), JSON.stringify({ nodes: [{ id: 'req1', label: 'Login Requirement', entity: 'e_req', kind: 'process' }], edges: [] }));
+  fs.writeFileSync(path.join(aDir, 'entities.json'), JSON.stringify({ entities: {
+    e_auth: { label: 'Auth', type: 'service' },
+    e_req: { label: 'Must login', type: 'requirement', status: 'decided' },
+  } }));
+  fs.writeFileSync(path.join(aDir, 'links.json'), JSON.stringify({ links: [
+    { id: 'l1', from: { view: 'flow', node: 'req1' }, to: { view: 'arch', node: 'svc' }, relation: 'implements' },
+  ] }));
+  const { child, url } = await startServer(root);
+  try {
+    const lint = await fetch(url + '/m/a/lint').then((r) => r.json());
+    assert.equal(lint.ok, true, JSON.stringify(lint.issues));
+    assert.equal(lint.summary.requirementsCovered, 1);
+    assert.equal(lint.summary.requirementsTotal, 1);
+  } finally { child.kill(); }
+});

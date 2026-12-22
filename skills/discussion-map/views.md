@@ -1,0 +1,108 @@
+# views.md — 獨立視圖與共用 entity／links 規格
+
+一個主題可以有多個**獨立視圖**，每個視圖有自己的資料檔與 HTML；跨視圖靠共用 entity 與 links 串接。所有視圖共用同一 topic token、chat.json、state/events.log。
+
+## 檔案
+
+| 視圖 | 資料 | 頁面 | 說明 |
+|---|---|---|---|
+| Mind map | `data.json`（`{title, updatedAt, tree}`） | `index.html`（`/m/<slug>/`） | 既有樹狀圖 |
+| Flowchart | `flow.json` | `flow.html`（`/m/<slug>/flow.html`） | 流程／決策 |
+| Architecture | `arch.json` | `arch.html`（`/m/<slug>/arch.html`） | 服務、資料、部署 |
+| Roadmap | `roadmap.json` | `roadmap.html`（`/m/<slug>/roadmap.html`） | 時間軸／milestone |
+| ERD | `erd.json` | `erd.html`（`/m/<slug>/erd.html`） | 資料表與關聯 |
+| Traceability | 衍生自 entities + links（不需要存檔） | `trace.html`（`/m/<slug>/trace.html`） | 需求覆蓋、待決事項 |
+
+## 共用 entity 與 typed links
+
+- `entities.json`：`{ "entities": { "<id>": { label, note?, color?, type?, status?, owner?, createdAt, updatedAt } } }`
+  - `type`：`service`、`datastore`、`queue`、`external`、`actor`、`decision`、`requirement`、`risk`、`milestone`、`flow`、`topic`
+  - `status`：`proposed`、`pending`、`decided`、`deprecated`、`done`
+  - 共用欄位（label／note／color）只存這一份；各視圖節點用 `"entity": "<id>"` 引用，不要複製 label/note/color 當唯一來源。
+- `links.json`：`{ "links": [ { id, from: {view, node}, to: {view, node}, relation, label?, note? } ] }`
+  - `view`：`mind`、`flow`、`arch`、`roadmap`、`erd`（`node: null` 表示整個視圖）
+  - `relation`：`related`、`sameEntity`、`dependsOn`、`implements`、`blocks`、`owns`、`decides`、`tests`、`partOf`
+  - `sameEntity`：兩端節點應指向同一個 entity（label/note/color 自動共用）
+  - `implements`／`tests`：被 requirement entity 覆蓋的依據（traceability）
+- 寫入方式：
+  - 使用者／Claude 可 POST `/m/<slug>/entity?t=<token>`（`{id?, label, note?, color?, type?, status?, owner?}`）與 `/m/<slug>/link?t=<token>`（`{id?, from, to, relation, label?, note?}`）。
+  - 也可直接編輯 `entities.json`／`links.json`（server 每 400ms 推 SSE `event: entities`／`event: links`）。
+  - 每次寫入都會 append `events.log`（type `entity` / `link`）。
+
+## 各視圖資料格式
+
+### flow.json
+```json
+{
+  "title": "Login flow",
+  "nodes": [
+    { "id": "start", "kind": "start", "label": "Start" },
+    { "id": "auth", "kind": "decision", "label": "Valid token?", "entity": "e_auth" },
+    { "id": "ok", "kind": "process", "label": "Issue session" }
+  ],
+  "edges": [
+    { "from": "start", "to": "auth" },
+    { "from": "auth", "to": "ok", "label": "yes" },
+    { "from": "auth", "to": "start", "label": "no" }
+  ],
+  "layout": { "auth": { "x": 300, "y": 120 } }
+}
+```
+`kind`: `start` | `end` | `process` | `decision`。頁面用左→右或上→下分層 layout；邊的 `label` 顯示在箭頭上；可選 `layout` 保留手動座標。
+
+### arch.json
+```json
+{
+  "title": "Platform architecture",
+  "nodes": [
+    { "id": "auth", "kind": "service", "label": "Auth Service", "entity": "e_auth" },
+    { "id": "db", "kind": "datastore", "label": "PostgreSQL", "entity": "e_db" }
+  ],
+  "edges": [
+    { "from": "auth", "to": "db", "style": "sync", "label": "SQL" }
+  ],
+  "groups": [
+    { "id": "gcp", "label": "Google Cloud", "members": ["auth", "db"] }
+  ],
+  "layout": {}
+}
+```
+`kind`: `service` | `datastore` | `queue` | `external` | `actor`。`style`: `sync`（實線）| `async`（虛線）| `optional`（點線）| `hot`（粗線）。頁面要有 legend。
+
+### roadmap.json
+```json
+{
+  "items": [
+    { "id": "beta", "label": "Beta", "entity": "e_beta", "start": "2026-03-01", "end": "2026-03-31", "dependsOn": [] }
+  ],
+  "milestones": [
+    { "id": "launch", "label": "Public launch", "date": "2026-04-15", "status": "planned" }
+  ],
+  "today": "2026-12-22"
+}
+```
+`status`: `planned` | `in-progress` | `done` | `blocked`。時間軸可標「today」線；milestone 可連 entity。
+
+### erd.json
+```json
+{
+  "tables": [
+    { "id": "tenants", "label": "tenants", "entity": "e_tenant_db",
+      "columns": [ { "name": "id", "type": "uuid", "pk": true } ] }
+  ],
+  "relations": [
+    { "from": "users", "to": "tenants", "cardinality": "many-to-one", "label": "tenant_id" }
+  ]
+}
+```
+
+### trace.html（衍生，不存資料）
+- 讀 `entities.json` + `links.json`：列出每個 requirement entity（狀態、owner），以及透過 `implements`／`tests` link 連到的各視圖節點；未覆蓋的標紅。
+- 列出 `decision` entity 中 status !== `decided`/`deprecated` 的待決事項。
+- 可自動更新（SSE entities／links）。
+
+## 一致性檢查（lint）
+
+- `GET /m/<slug>/lint` 回傳 `{ ok, summary, issues }`；或執行 `node lint-topic.mjs docs/discussions/<slug>`（加 `--json` 輸出 JSON，有 error 回 exit 1）。
+- 檢查：`missing-entity`、`orphan-entity`、`dangling-link`、`same-entity-mismatch`、`unknown-relation`、`unknown-type`、`unknown-status`、`trace-gap`、`open-decision`。
+- 每次修改 entities／links／視圖檔案後、回覆使用者前，Claude 應跑一次 lint，把 error／warning 列給使用者。
