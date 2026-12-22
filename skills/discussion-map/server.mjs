@@ -441,8 +441,8 @@ async function handleMessage(req, res, slug, meta, token) {
   try { parsed = JSON.parse(body.text); } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return; }
   if (!parsed || typeof parsed !== 'object') { sendJson(res, 400, { ok: false, error: 'invalid message' }); return; }
   if (typeof parsed.text !== 'string' || !parsed.text.trim()) { sendJson(res, 400, { ok: false, error: 'text required' }); return; }
-  if (parsed.nodeId !== undefined && typeof parsed.nodeId !== 'string') { sendJson(res, 400, { ok: false, error: 'nodeId must be string' }); return; }
-  if (parsed.label !== undefined && typeof parsed.label !== 'string') { sendJson(res, 400, { ok: false, error: 'label must be string' }); return; }
+  if (parsed.nodeId !== undefined && parsed.nodeId !== null && typeof parsed.nodeId !== 'string') { sendJson(res, 400, { ok: false, error: 'nodeId must be string' }); return; }
+  if (parsed.label !== undefined && parsed.label !== null && typeof parsed.label !== 'string') { sendJson(res, 400, { ok: false, error: 'label must be string' }); return; }
 
   const text = parsed.text.trim();
   const nodeId = parsed.nodeId ?? null;

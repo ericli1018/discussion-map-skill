@@ -123,6 +123,12 @@ test('message appends chat.json with node context and rejects invalid input', as
     assert.equal((await fetch(url + '/m/a/message?t=tokA', { method: 'POST', body: JSON.stringify({ text: 'x', nodeId: 5 }) })).status, 400);
     assert.equal((await fetch(url + '/m/a/message?t=tokA', { method: 'POST', body: JSON.stringify({ text: 'x', pad: 'a'.repeat(9000) }) })).status, 413);
     assert.equal((await fetch(url + '/m/a/message?t=bad', { method: 'POST', body: JSON.stringify({ text: 'x' }) })).status, 403);
+    const res2 = await fetch(url + '/m/a/message?t=tokA', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'no context', nodeId: null, label: null }) });
+    assert.equal(res2.status, 200);
+    const chat2 = JSON.parse(fs.readFileSync(path.join(aDir, 'chat.json'), 'utf8'));
+    assert.equal(chat2.messages.length, 2);
+    assert.equal(chat2.messages[1].nodeId, null);
+    assert.equal(chat2.messages[1].label, null);
   } finally { child.kill(); }
 });
 
