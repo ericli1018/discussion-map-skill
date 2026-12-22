@@ -302,6 +302,61 @@ async function handleLink(req, res, slug, meta, token) {
   sendJson(res, 200, { ok: true, id });
 }
 
+function validateFlowGraph(flow) {
+  if (!flow || typeof flow !== 'object') return 'flow must be object';
+  if (!Array.isArray(flow.nodes)) return 'nodes must be array';
+  if (flow.edges !== undefined && !Array.isArray(flow.edges)) return 'edges must be array';
+  if (flow.anchor !== undefined) {
+    const a = flow.anchor;
+    if (!a || typeof a !== 'object' || !VIEWS.includes(a.view) || !(a.node === null || typeof a.node === 'string')) return 'bad anchor';
+  }
+  const ids = new Set();
+  for (const n of flow.nodes) {
+    if (!n || typeof n !== 'object' || typeof n.id !== 'string' || !n.id || typeof n.label !== 'string') return 'node needs id and label';
+    if (ids.has(n.id)) return 'duplicate node id ' + n.id;
+    ids.add(n.id);
+    if (n.kind !== undefined && !['start', 'end', 'process', 'decision'].includes(n.kind)) return 'bad node kind ' + n.kind;
+    if (n.entity !== undefined && typeof n.entity !== 'string') return 'entity must be string';
+  }
+  for (const e of flow.edges || []) {
+    if (!e || typeof e !== 'object' || typeof e.from !== 'string' || typeof e.to !== 'string') return 'edge needs from and to';
+    if (!ids.has(e.from) || !ids.has(e.to)) return 'edge references missing node';
+    if (e.label !== undefined && typeof e.label !== 'string') return 'edge label must be string';
+  }
+  return null;
+}
+
+function normalizeFlow(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: 'data must be object' };
+  if (Array.isArray(data.flows)) {
+    const ids = new Set();
+    const flows = [];
+    for (const f of data.flows) {
+      if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !f.id) return { error: 'flow needs id' };
+      if (ids.has(f.id)) return { error: 'duplicate flow id ' + f.id };
+      ids.add(f.id);
+      if (f.title !== undefined && typeof f.title !== 'string') return { error: 'flow title must be string' };
+      const err = validateFlowGraph(f);
+      if (err) return { error: err };
+      const out = { id: f.id, title: f.title || f.id, anchor: f.anchor || null, nodes: f.nodes, edges: f.edges || [] };
+      if (f.layout !== undefined) out.layout = f.layout;
+      flows.push(out);
+    }
+    const out = { title: typeof data.title === 'string' ? data.title : '' };
+    if (data.title === undefined) delete out.title;
+    out.flows = flows;
+    return { data: out };
+  }
+  const err = validateFlowGraph(data);
+  if (err) return { error: err };
+  const out = { title: typeof data.title === 'string' ? data.title : '' };
+  if (data.title === undefined) delete out.title;
+  const flow = { id: 'default', title: data.title || 'Flow', anchor: null, nodes: data.nodes, edges: data.edges || [] };
+  if (data.layout !== undefined) flow.layout = data.layout;
+  out.flows = [flow];
+  return { data: out };
+}
+
 const VIEW_KINDS = {
   flow: { nodeKinds: ['start', 'end', 'process', 'decision'] },
   arch: { nodeKinds: ['service', 'datastore', 'queue', 'external', 'actor'], edgeStyles: ['sync', 'async', 'optional', 'hot'] },
@@ -362,12 +417,19 @@ async function handleView(req, res, slug, meta, token) {
   if (!parsed || typeof parsed !== 'object') { sendJson(res, 400, { ok: false, error: 'invalid view' }); return; }
   const view = parsed.view;
   if (!VIEW_KINDS[view]) { sendJson(res, 400, { ok: false, error: 'unknown view' }); return; }
-  const err = validateView(view, parsed.data);
-  if (err) { sendJson(res, 400, { ok: false, error: err }); return; }
+  let data = parsed.data;
+  if (view === 'flow') {
+    const norm = normalizeFlow(parsed.data);
+    if (norm.error) { sendJson(res, 400, { ok: false, error: norm.error }); return; }
+    data = norm.data;
+  } else {
+    const err = validateView(view, parsed.data);
+    if (err) { sendJson(res, 400, { ok: false, error: err }); return; }
+  }
   const ts = new Date().toISOString();
-  fs.writeFileSync(path.join(topicDir(slug), view + '.json'), JSON.stringify(parsed.data, null, 2));
+  fs.writeFileSync(path.join(topicDir(slug), view + '.json'), JSON.stringify(data, null, 2));
   appendEvent(slug, { type: 'view', slug, view, ts });
-  push(slug, 'view:' + view, parsed.data);
+  push(slug, 'view:' + view, data);
   sendJson(res, 200, { ok: true, view, lint: lintTopic(topicDir(slug)) });
 }
 

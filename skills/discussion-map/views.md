@@ -31,24 +31,40 @@
 
 ## 各視圖資料格式
 
-### flow.json
+### flow.json（支援多個流程，一個節點可 anchor 多個 flow）
 ```json
 {
-  "title": "Login flow",
-  "nodes": [
-    { "id": "start", "kind": "start", "label": "Start" },
-    { "id": "auth", "kind": "decision", "label": "Valid token?", "entity": "e_auth" },
-    { "id": "ok", "kind": "process", "label": "Issue session" }
-  ],
-  "edges": [
-    { "from": "start", "to": "auth" },
-    { "from": "auth", "to": "ok", "label": "yes" },
-    { "from": "auth", "to": "start", "label": "no" }
-  ],
-  "layout": { "auth": { "x": 300, "y": 120 } }
+  "title": "平台流程",
+  "flows": [
+    {
+      "id": "f-login",
+      "title": "登入流程",
+      "anchor": { "view": "mind", "node": "auth" },
+      "nodes": [
+        { "id": "auth", "kind": "start", "label": "登入與驗證", "entity": "e_auth" },
+        { "id": "check", "kind": "decision", "label": "Token 有效?", "entity": "e_auth" },
+        { "id": "ok", "kind": "process", "label": "建立 session" }
+      ],
+      "edges": [
+        { "from": "auth", "to": "check" },
+        { "from": "check", "to": "ok", "label": "yes" }
+      ],
+      "layout": { "auth": { "x": 20, "y": 30 } }
+    },
+    {
+      "id": "f-refresh",
+      "title": "Token 更新流程",
+      "anchor": { "view": "mind", "node": "auth" },
+      "nodes": [ { "id": "auth", "kind": "start", "label": "登入與驗證", "entity": "e_auth" } ],
+      "edges": []
+    }
+  ]
 }
 ```
-`kind`: `start` | `end` | `process` | `decision`。頁面用左→右或上→下分層 layout；邊的 `label` 顯示在箭頭上；可選 `layout` 保留手動座標。
+- `anchor` 可指到 `mind` 或 `arch` 節點（`{view, node}`）；一個節點可以有多個 anchor 它的 flow。
+- 每個 flow 有自己的 `nodes`／`edges`／`layout`；`id` 在 `flows` 內唯一。
+- `kind`: `start` | `end` | `process` | `decision`。頁面頂部有 flow chips 切換；邊的 `label` 顯示在箭頭上。
+- 舊格式（單一 `{title, nodes, edges}`）POST `/view` 時會自動包成 `flows: [{id:'default', ...}]`。
 
 ### arch.json
 ```json
@@ -113,7 +129,8 @@
 - `trace.html` 讀 `entities.json`、`links.json`、`lint` 顯示需求覆蓋與待決 decision
 - 用 SSE（`entities`、`links`、`view:<name>`）即時更新
 - flow／arch viewer 提供簡易編輯：`+ Node`、`+ Edge` 按鈕（prompt 輸入後 POST `/view`，驗證失敗會 alert）
-- mind map 節點右鍵選單有「加入流程圖／加入架構圖」：以同 node id 加入對應 view（沒有 view 檔會自動建立），並更新 topbar 的視圖連結
+- mind map 節點右鍵選單的「流程圖…」會列出 anchor 在此節點與全部既有 flow，並提供「＋ 新增流程…／新 flow name」：選既有 flow 會把節點（同 id／entity）加入；新增會建立 anchor 指向該 mind node 的 flow。右鍵「加入架構圖」則以同 node id 加入 `arch.json`
+- flow viewer 有多個 flow 時顯示 flow chips；+ Node／+ Edge 只改目前選中的 flow
 
 需要更華麗的視圖時，可在主題資料夾放同名 HTML 覆寫（仍遵守 `live-sync.md`）。
 
