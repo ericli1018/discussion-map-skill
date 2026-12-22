@@ -52,5 +52,7 @@
 
 - 文字一律用 `textContent` + `createElement`；不要把變數拼進 `innerHTML`。
 - 不嵌任何憑證／密碼；頁面離線自包含（CSS、JS inline）。
+- **隱藏元素**：任何用 `hidden` 屬性的浮動元素（右鍵選單、面板）若 CSS 設了 `display`（例如 `.menu { display:flex }`），作者樣式會蓋過 `hidden`——必須加 `.menu[hidden] { display: none; }`（或全域 `[hidden] { display: none !important; }`），否則選單一開頁就留在畫面上。
+- **節點寬度**：`position: absolute` 的節點若只寫 `max-width` 沒有固定寬度，shrink-to-fit 可能算成 0 而讓文字逐字變成直列——要寫 `width: max-content; max-width: 270px;`（root 節點可放寬到 360px）。
 - HTML shell：`<!doctype html>`、`<html lang="zh-Hant">`、`<meta charset="utf-8">`、`<meta name="viewport" content="width=device-width, initial-scale=1">`、`<title>`；`<script>`、`<style>` 放在 head 基本標籤之後。
 - 編輯器外觀與互動（拖曳節點、新增節點、雙擊改名、縮放、右鍵動作）依 `html-skills:html-mind-map` 的規範；不要呼叫該 plugin 的 `html-skills-listen` 或使用它的 submit URL，Submit 一律走本檔第 1 節。
