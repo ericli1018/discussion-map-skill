@@ -280,6 +280,7 @@
     var width = Math.max(auto.width, maxX + 40), height = Math.max(420, maxY + 40);
     var wrap = el('div', 'canvas-wrap'); var canvas = el('div', 'canvas');
     canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
+    wrap.appendChild(canvas); app.appendChild(wrap);
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'edges'); svg.setAttribute('width', width); svg.setAttribute('height', height);
     var defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs'); var marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker'); marker.setAttribute('id','arrow'); marker.setAttribute('markerWidth','8'); marker.setAttribute('markerHeight','8'); marker.setAttribute('refX','7'); marker.setAttribute('refY','4'); marker.setAttribute('orient','auto');
     var poly = document.createElementNS('http://www.w3.org/2000/svg', 'path'); poly.setAttribute('d','M0,0 L8,4 L0,8 z'); poly.setAttribute('fill','currentColor'); marker.appendChild(poly); defs.appendChild(marker); svg.appendChild(defs);
@@ -361,7 +362,6 @@
       var wx = (cx - viewState.tx) / viewState.scale, wy = (cy - viewState.ty) / viewState.scale;
       viewState.scale = next; viewState.tx = cx - wx * next; viewState.ty = cy - wy * next; applyView();
     }, { passive: false });
-    wrap.appendChild(canvas); app.appendChild(wrap);
   }
 
   function postView() {
