@@ -605,6 +605,8 @@
     chatPanel.style.left = panelState.x + 'px'; chatPanel.style.top = panelState.y + 'px';
   }
   function setCollapsed(c) { panelState.collapsed = c; chatPanel.classList.toggle('collapsed', c); collapseBtn.textContent = T(c ? 'expandChat' : 'collapseChat'); collapseBtn.setAttribute('aria-expanded', String(!c)); clampPanel(); savePanel(); }
+  collapseBtn.textContent = T(panelState.collapsed ? 'expandChat' : 'collapseChat');
+  collapseBtn.setAttribute('aria-expanded', String(!panelState.collapsed));
   if (panelState.collapsed) setCollapsed(true); else clampPanel();
   panelHead.addEventListener('pointerdown', function (e) {
     if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
