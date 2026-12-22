@@ -233,12 +233,54 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/') {
-    const rows = listTopics().map((slug) => {
+    const cards = listTopics().map((slug) => {
       const meta = topic(slug);
       const unread = unreadCount(slug);
-      return `<li><a href="/m/${slug}/">${escapeHtml(meta.title)}</a> <span class="slug">${slug}</span> <span class="updated">${escapeHtml(updatedAtOf(slug))}</span> <span class="unread-${unread}">${unread}</span></li>`;
+      const updated = updatedAtOf(slug);
+      let updatedText = updated;
+      const dt = new Date(updated);
+      if (!isNaN(dt.getTime())) updatedText = dt.toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+      return `<a class="topic" href="/m/${slug}/"><div><div class="title">${escapeHtml(meta.title)}</div><div class="meta"><span class="slug">${slug}</span><span>${escapeHtml(updatedText)}</span></div></div><span class="unread unread-${unread}${unread ? ' has' : ''}">${unread}</span></a>`;
     }).join('\n');
-    sendHtml(res, 200, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>discussion-map</title></head><body><h1>discussion-map</h1><ul>${rows || '<li>No topics yet.</li>'}</ul></body></html>`);
+    const body = cards || '<div class="empty">No topics yet. Ask Claude to open a discussion map.</div>';
+    sendHtml(res, 200, `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>discussion-map</title>
+<style>
+  :root { --bg:#f4f0e8; --ink:#1f2430; --muted:#6b7280; --card:#ffffff; --surface:#fffdf8; --border:#e2d8c8; --border-strong:#cbbfa9; --accent:#0f766e; --soft:#f1e9db; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --ink:#e6e9ef; --muted:#9aa7b8; --card:#232a34; --surface:#1b2028; --border:#2c3440; --border-strong:#46505e; --accent:#2dd4bf; --soft:#242c36; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:36px 20px 56px; }
+  header h1 { margin:0; font-size:26px; font-weight:700; letter-spacing:.01em; }
+  header p { margin:6px 0 0; color:var(--muted); font-size:13px; }
+  .grid { display:grid; gap:12px; margin-top:24px; }
+  .topic { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:16px 18px; background:var(--surface); border:1px solid var(--border-strong); border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.04); text-decoration:none; color:inherit; transition:border-color .12s; }
+  .topic:hover { border-color:var(--accent); }
+  .topic .title { font-size:17px; font-weight:700; }
+  .topic .meta { margin-top:5px; font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .topic .slug { font-family:ui-monospace,monospace; background:var(--soft); border:1px solid var(--border); border-radius:999px; padding:2px 8px; }
+  .topic .unread { flex:none; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--soft); color:var(--muted); border:1px solid var(--border); }
+  .topic .unread.has { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .empty { margin-top:24px; padding:28px 20px; background:var(--surface); border:1px dashed var(--border-strong); border-radius:12px; color:var(--muted); font-size:14px; text-align:center; }
+  footer { margin-top:28px; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header><h1>discussion-map</h1><p>Open a topic to continue the conversation. Unread badge counts events since Claude last read them.</p></header>
+    <div class="grid">
+${body}
+    </div>
+    <footer>discussion-map skill · MIT License · local server on 127.0.0.1</footer>
+  </div>
+</body>
+</html>`);
     return;
   }
 
