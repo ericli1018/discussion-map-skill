@@ -5,10 +5,10 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 - **One shared HTTP server** (default `127.0.0.1:8788`) manages every session's topics.
 - Each Claude session owns its topic(s) under `docs/discussions/<slug>/`.
 - **Claude → browser**: edits to `data.json` / `chat.json` push instantly over SSE — only to that topic's page.
-- **Browser → Claude**: Submit or a chat message writes `events.log`; that session's `Monitor` receives `MAP EVENT ...` and only that session reacts.
+- **Browser → Claude**: Map edits auto-save (debounced `POST /submit`) and chat messages write `events.log`; that session's `Monitor` receives `MAP EVENT ...` and only that session reacts.
 - **Floating draggable chat panel** inside the HTML for the topic conversation.
 - **Multi-view topics for large projects**: independent flowchart / architecture / roadmap / ERD views can share identity through `entities.json` (label/note/color + type/status/owner) and typed `links.json` relations (`implements`, `dependsOn`, `tests`, …); a built-in linter reports missing entities, dangling links, trace gaps and open decisions.
-- **Clicking a node** instantly shows "Discussing: <label>" in the panel and attaches `nodeId`/`label` to the next message — but clicking **never** notifies or wakes the Claude session. Only Send / Submit does.
+- **Clicking a node** instantly shows "Discussing: <label>" in the panel and attaches `nodeId`/`label` to the next message — clicking **never** notifies or wakes the Claude session. Only map edits (auto-sync) and chat messages do.
 - Reopen VSCode → server auto-wakes via an optional `folderOpen` task → bookmark `http://127.0.0.1:8788/` → say "continue discussion" to resume, read unread events, and take ownership.
 
 ## Screenshots
@@ -82,7 +82,6 @@ Optional `.vscode/tasks.json` in your repo (auto-ensure the shared server when V
 | `skills/discussion-map/SKILL.md` | Skill entry: new-topic and resume workflows |
 | `skills/discussion-map/server.mjs` | Shared server: `--ensure`/`--stop`, routes, SSE, topic discovery |
 | `skills/discussion-map/watch-events.mjs` | Tails a topic's `events.log`; prints `MAP EVENT <json>` for Monitor |
-| `skills/discussion-map/submit.js` | Browser submit helper inlined into the topic HTML |
 | `skills/discussion-map/live-sync.md` | Hard requirements for the generated HTML (SSE, chat panel, click rule) |
 | `skills/discussion-map/views.md` | Multi-view schemas (`flow.json`, `arch.json`, `roadmap.json`, `erd.json`), entities, typed links, traceability |
 | `skills/discussion-map/lint-topic.mjs` | Consistency/traceability linter (`node lint-topic.mjs <topicDir> [--json]`) |
@@ -108,7 +107,7 @@ docs/discussions/*/meta.json
 | GET | `/m/<slug>/data.json` | Topic tree |
 | GET | `/m/<slug>/chat.json` | Topic conversation (defaults to `{messages: []}`) |
 | GET | `/m/<slug>/events` | SSE: `event: update` (data.json), `event: chat` (chat.json) |
-| POST | `/m/<slug>/submit?t=<token>` | Submit edited tree (≤ 256 KB) |
+| POST | `/m/<slug>/submit?t=<token>` | Save edited tree (map page auto-syncs, ≤ 256 KB) |
 | POST | `/m/<slug>/message?t=<token>` | Send a chat message (≤ 8 KB, optional `nodeId`/`label`) |
 | GET | `/m/<slug>/entities.json` | Shared entities registry |
 | GET | `/m/<slug>/links.json` | Typed cross-view links |
@@ -132,11 +131,11 @@ docs/discussions/*/meta.json
 
 - No clipboard fallback (local server only), no Artifact publishing.
 - One topic belongs to one session; tree-shaped data only.
-- Last write wins when Claude edits `data.json` while a submit lands.
+- Last write wins when Claude edits `data.json` while a map auto-save lands.
 
 ## Open source credits
 
-- [agent-html-skills](https://github.com/f-labs-io/agent-html-skills) (MIT License, © 2026 f-labs-io / Fiverr Labs) — `html-mind-map` editor interaction and visual guidance; `submit-handler.js` envelope design; `submit.js` is adapted from it.
+- [agent-html-skills](https://github.com/f-labs-io/agent-html-skills) (MIT License, © 2026 f-labs-io / Fiverr Labs) — `html-mind-map` editor interaction and visual guidance; `submit-handler.js` envelope design.
 - [superpowers](https://github.com/obra/superpowers) (MIT License, © 2025 Jesse Vincent) — brainstorming / design / planning workflow concepts.
 - Node.js built-in modules (`node:http`, `node:fs`, `node:path`, `node:crypto`, `node:child_process`) — no third-party dependencies.
 
