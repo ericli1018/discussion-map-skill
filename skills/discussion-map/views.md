@@ -128,7 +128,7 @@
 - 畫 flow／arch 的節點與邊（async 虛線）、roadmap 時間軸與 today 線、ERD 表與關聯
 - `trace.html` 讀 `entities.json`、`links.json`、`lint` 顯示需求覆蓋與待決 decision
 - 用 SSE（`entities`、`links`、`view:<name>`）即時更新
-- flow／arch viewer 以**右鍵選單**編輯：節點右鍵 → 改名（有 entity 時改 `entities.json` 的共用 label）／連線到其他節點／更改節點類型（flow：start/end/process/decision；arch：service/datastore/queue/external/actor）／刪除節點（含相關邊）；畫布背景右鍵 → 新增節點；每次修改都 POST `/view`
+- flow／arch viewer 以**右鍵選單**編輯：節點右鍵 → 改名（有 entity 時改 `entities.json` 的共用 label）／連線到其他節點／更改節點類型（flow：start/end/process/decision；arch：service/datastore/queue/external/actor）／刪除節點（含相關邊，選取節點後也可按 Delete/Backspace）；連線右鍵 → 刪除連線；畫布背景右鍵 → 新增節點（flow 另有刪除目前流程）；flow chip 右鍵 → 刪除該流程；arch 分組列右鍵 → 刪除分組；每次修改都 POST `/view`
 - mind map 節點右鍵選單的「流程圖…」會列出 anchor 在此節點與全部既有 flow，並提供「＋ 新增流程…／新 flow name」：選既有 flow 會把節點（同 id／entity）加入；新增會建立 anchor 指向該 mind node 的 flow。右鍵「加入架構圖」則以同 node id 加入 `arch.json`
 - flow viewer 有多個 flow 時顯示 flow chips；+ Node／+ Edge 只改目前選中的 flow
 
