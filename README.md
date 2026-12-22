@@ -7,6 +7,7 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 - **Claude → browser**: edits to `data.json` / `chat.json` push instantly over SSE — only to that topic's page.
 - **Browser → Claude**: Submit or a chat message writes `events.log`; that session's `Monitor` receives `MAP EVENT ...` and only that session reacts.
 - **Floating draggable chat panel** inside the HTML for the topic conversation.
+- **Multi-view topics for large projects**: independent flowchart / architecture / roadmap / ERD views can share identity through `entities.json` (label/note/color + type/status/owner) and typed `links.json` relations (`implements`, `dependsOn`, `tests`, …); a built-in linter reports missing entities, dangling links, trace gaps and open decisions.
 - **Clicking a node** instantly shows "Discussing: <label>" in the panel and attaches `nodeId`/`label` to the next message — but clicking **never** notifies or wakes the Claude session. Only Send / Submit does.
 - Reopen VSCode → server auto-wakes via an optional `folderOpen` task → bookmark `http://127.0.0.1:8788/` → say "continue discussion" to resume, read unread events, and take ownership.
 
@@ -83,6 +84,8 @@ Optional `.vscode/tasks.json` in your repo (auto-ensure the shared server when V
 | `skills/discussion-map/watch-events.mjs` | Tails a topic's `events.log`; prints `MAP EVENT <json>` for Monitor |
 | `skills/discussion-map/submit.js` | Browser submit helper inlined into the topic HTML |
 | `skills/discussion-map/live-sync.md` | Hard requirements for the generated HTML (SSE, chat panel, click rule) |
+| `skills/discussion-map/views.md` | Multi-view schemas (`flow.json`, `arch.json`, `roadmap.json`, `erd.json`), entities, typed links, traceability |
+| `skills/discussion-map/lint-topic.mjs` | Consistency/traceability linter (`node lint-topic.mjs <topicDir> [--json]`) |
 | `tests/` | `node:test` smoke + lifecycle tests (`node --test tests/*.test.mjs`) |
 
 Per-topic runtime data (created by Claude in your project, not part of this repo): `docs/discussions/<slug>/` with `meta.json`, `data.json`, `chat.json`, `index.html`, `state/events.log`, `state/cursor.json`. Add to your project's `.gitignore`:
@@ -105,6 +108,12 @@ docs/discussions/*/meta.json
 | GET | `/m/<slug>/events` | SSE: `event: update` (data.json), `event: chat` (chat.json) |
 | POST | `/m/<slug>/submit?t=<token>` | Submit edited tree (≤ 256 KB) |
 | POST | `/m/<slug>/message?t=<token>` | Send a chat message (≤ 8 KB, optional `nodeId`/`label`) |
+| GET | `/m/<slug>/entities.json` | Shared entities registry |
+| GET | `/m/<slug>/links.json` | Typed cross-view links |
+| POST | `/m/<slug>/entity?t=<token>` | Create/update an entity (label, type, status, owner, …) |
+| POST | `/m/<slug>/link?t=<token>` | Create/update a typed link between view nodes |
+| GET | `/m/<slug>/lint` | Consistency report `{ok, summary, issues}` |
+| GET | `/m/<slug>/flow.json` etc. | Optional view data (`flow`, `arch`, `roadmap`, `erd`) and `<view>.html` pages |
 
 ### Security
 

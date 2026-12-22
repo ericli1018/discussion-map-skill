@@ -12,7 +12,7 @@
 
 ## 2. 資料與 Submit
 
-- `data.json` 的 `tree`（`{id, label, note?, color?, favorite?, children?}`）是唯一內容來源。
+- `data.json` 的 `tree`（`{id, label, note?, color?, favorite?, entity?, children?}`）是唯一內容來源。節點可選 `entity` 引用 `entities.json`（透過 `GET /m/<slug>/entities.json` 與 SSE `event: entities` 取得），label/note/color 以 entity 為準（共用身分）；沒有 `entity` 就用節點本地欄位。
 - Submit 呼叫：
   ```js
   submitToClaude({
@@ -29,6 +29,7 @@
 - `const es = new EventSource('/m/<slug>/events');`
 - `event: update` → `JSON.parse(e.data)` 得到 `{title, updatedAt, tree}`：用新 `tree` 重繪地圖；**保留使用者已手動拖曳的座標**，新節點走預設 layout。
 - `event: chat` → `JSON.parse(e.data)` 得到 `{messages: [{id, role, text, nodeId?, label?, ts}]}`：更新對話面板。
+- `event: entities` → `JSON.parse(e.data)` 得到 `{entities: {...}}`：更新各節點顯示的共用 label/note/color；`event: links` → `{links: [...]}`：更新跨視圖連結標記。
 - 連線斷掉時 EventSource 會自動重連；`onerror` 可在標頭顯示連線狀態（文字，不用 innerHTML）。
 
 ## 4. 浮動可拖拉對話面板
