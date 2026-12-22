@@ -23,14 +23,16 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      const m = window.__CLAUDE_SUBMIT_MESSAGES__ || {};
       if (!r.ok) {
-        notify('Submit failed: ' + r.status);
+        notify((m.failed || 'Submit failed: ') + r.status);
         return false;
       }
-      notify('Submitted to Claude.');
+      notify(m.ok || 'Submitted to Claude.');
       return true;
     } catch (e) {
-      notify('Submit failed: unreachable');
+      const m = window.__CLAUDE_SUBMIT_MESSAGES__ || {};
+      notify(m.unreachable || 'Submit failed: unreachable');
       return false;
     }
   }
