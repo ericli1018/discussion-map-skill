@@ -17,23 +17,23 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 
 ![Discussion map overview](screenshots/overview.png)
 
-*Map view with a selected node, chat context chip and the floating Discussion panel. Map edits auto-save; there is no Submit button.*
+*Map view with a selected node, chat context chip and the floating Discussion panel. Linked nodes show clickable Flow/Arch badges; map edits auto-save with no Submit button, and the topbar Auto arrange icon is shared across views.*
 
 ![Dark theme with sub-labels](screenshots/dark.png)
 
-*Dark theme with node sub-labels enabled.*
+*Dark theme with node sub-labels and Flow/Arch badges enabled.*
 
 ![Context menu](screenshots/context-menu.png)
 
-*Right-click a map node to change color, star it, rename or delete it, or add it to a Flowchart / Architecture view.*
+*Right-click a map node for colors, favorite, rename, delete, existing `Flow › …` / `Arch › …` links, and the `Flowchart…` / `Architecture…` pickers that add or link and open the focused node.*
 
 ![Flowchart viewer](screenshots/flowchart.png)
 
-*Built-in Flowchart view: flow chips, localized node kinds, edge labels and right-click node menu (rename, connect, change kind, delete).*
+*Built-in Flowchart view: compact layered auto layout, flow chips, localized node kinds, selected-node edge highlight on the top layer, and right-click node menu.*
 
 ![Architecture viewer](screenshots/architecture.png)
 
-*Built-in Architecture view: localized node kinds, edge-style legend (Sync / Async / Optional / Hot), groups and draggable nodes with saved layout.*
+*Built-in Architecture view: compact layered auto layout, localized node kinds, edge-style legend (Sync / Async / Optional / Hot), groups, selected-node edge highlight, and draggable nodes with saved layout.*
 
 ## Install
 
@@ -69,23 +69,24 @@ Node.js 22+ is required (built-in modules only; no npm dependencies).
 
 ### Mind map
 
-- **Move around**: drag empty space to pan; scroll the wheel to zoom. The topbar has back-to-topics, help (operations popover), reset layout, show/hide sub-labels and one theme button cycling `auto → light → dark` (shared across pages).
+- **Move around**: drag empty space to pan; scroll the wheel to zoom. The topbar has back-to-topics, help (operations popover), **Auto arrange** (re-lays out the tree and fits the canvas), show/hide sub-labels and one theme button cycling `auto → light → dark` (shared across pages).
 - **Edit nodes**: double-click to rename; press `Tab` to add a child, `Enter` to add a sibling, `Delete` / `Backspace` to remove the selected node. Drag non-root nodes to move them.
-- **Right-click a node**: change color, toggle favorite, rename, delete, add to a Flowchart (`Flowchart…` flow picker) or add to Architecture.
+- **Linked node badges**: nodes connected to flows or architecture show clickable badges on the node itself (flow title for Flow links, `Arch` for architecture links); click one to jump to that view focused on the node.
+- **Right-click a node**: change color, toggle favorite, rename, delete; use `Flowchart…` (pick/create a flow, add the node, and open that flow focused on it) or `Architecture…` (link the node to an existing architecture node or add a new one, then open it focused). Existing connections also appear as `Flow › …` / `Arch › …` links in the same menu.
 - **Auto-save**: every edit is saved to the server after a 400 ms debounce (pending saves flush on page close and retry with backoff if the server fails); there is no Submit button. Each save writes `events.log` so the session's Monitor receives `MAP EVENT`.
 - **Discussion panel**: click a node to show "Discussing: <label>" and attach its `nodeId` / `label` to the next message; click blank canvas to clear the selection. Clicking a node **never** notifies Claude — only map edits (auto-sync) and sent messages do. The panel is draggable and collapsible; send with the button or `Ctrl+Enter`; messages can be sent without selecting a node.
 
 ### Flowchart and architecture views
 
 - Use the second topbar row tabs: **Map / Roadmap / Arch / Flow / ERD / Trace** (also on the home page and every view page).
-- **Create from the mind map**: right-click a mind node → `Flowchart…` lists existing flows and `＋ New flow…`; a node can anchor multiple flows. Choose a flow to add the node (same id/entity) or create a new flow anchored to that mind node. `Add to Architecture` adds the node to `arch.json`.
+- **Create or open from the mind map**: right-click a mind node → `Flowchart…` lists existing flows (✓ = already linked/anchored) and `＋ New flow…`; a node can anchor multiple flows. Choosing a flow adds the node (same id/entity) if needed and opens the flow viewer with `?flow=<id>&focus=<nodeId>`. `Architecture…` lists architecture nodes: choosing one creates a `related` link in `links.json` (or opens it directly when ids match) and opens the architecture viewer focused on that node; `＋ New architecture node` adds the mind node to `arch.json`.
 - **Flowchart viewer**:
-  - Flow chips at the top switch flows; drag nodes, drag background to pan, wheel to zoom (layout is saved).
-  - Right-click a node: rename, connect to another node, change kind (Start / End / Process / Decision), or delete it (also `Delete` / `Backspace` on the selected node).
+  - Flow chips at the top switch flows; drag nodes, drag background to pan, wheel to zoom (layout is saved, and pan/zoom stays put across drag saves and refreshes). The topbar **Auto arrange** button re-lays out the flow with a layered layout and fits the canvas.
+  - Right-click a node: rename, connect to another node, change kind (Start / End / Process / Decision), or delete it (also `Delete` / `Backspace` on the selected node). Selecting a node highlights its related edges on a top layer (theme-aware accent + glow) and highlights their labels.
   - Right-click an edge or edge label: delete edge. Right-click empty canvas or a flow chip: add a node or delete that flow (with confirmation).
 - **Architecture viewer**:
-  - Node kinds: Service / Datastore / Queue / External / Actor. Right-click a node to rename, connect, change kind or delete it.
-  - Right-click an edge to delete it; right-click a group row to delete the group.
+  - Node kinds: Service / Datastore / Queue / External / Actor. Right-click a node to rename, connect, change kind or delete it. Selecting a node highlights its related edges on top (theme-aware).
+  - Right-click an edge to delete it; right-click a group row to delete the group. The topbar **Auto arrange** button re-lays out the architecture and fits the canvas; pan/zoom is preserved across edits.
   - Edge styles (`arch.json` `edges[].style`): `sync` solid, `async` dashed, `optional` dotted, `hot` high-frequency path (shown in the legend).
 - **Roadmap / ERD / Trace**: the built-in viewer is read-only; ask Claude to edit them (or `POST /view`). Trace is derived live from `entities.json`, `links.json` and lint results.
 - **Entities, links and lint**: shared entities and typed relations connect views; run `node <skill-dir>/lint-topic.mjs docs/discussions/<slug>` or `GET /m/<slug>/lint` to find missing entities, dangling links, trace gaps and open decisions (see `skills/discussion-map/views.md`).

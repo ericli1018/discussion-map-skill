@@ -61,7 +61,7 @@
 - **主題切換（日／夜／自動）**：topbar 放**一個** icon button 循環切換 `auto → light → dark`，同一個按鈕依模式顯示不同 icon（半圓／太陽／月亮，用 CSS 依 `html[data-theme-mode]` 切換）；`auto` 跟隨 `prefers-color-scheme`（監聽 `change` 事件）；狀態存 `localStorage['discussion-map:theme']`（全站共用，與首頁同步）；預設 `auto`；`aria-label`/`title` localized。深色配色用 CSS variables 覆寫（`html[data-theme="dark"] { ... }`），不是只換背景。
 - **右鍵「流程圖…／加入架構圖」**：mind map 節點右鍵選單的「Flowchart…」開啟 flow picker：列出 `flow.json` 的 `flows` 與「＋ New flow…」（新 flow 的 `anchor` 指向該 mind node，節點用同 id／entity）；選既有 flow 就把節點加入該 flow。POST `/m/<slug>/view?t=<token>`，成功 toast，重複加入提示已在該流程。右鍵「Add to Architecture」則把節點以同 id／entity 加入 `arch.json`（沒有檔就建立）。topbar 第二行固定顯示 Map／Flow／Arch／Roadmap／ERD／Trace 頁籤。
 - **顯示子標按鈕**：topbar 放一個 icon button（只有 SVG icon，localized `aria-label`/`title`，`aria-pressed` 表示開關狀態），切換顯示節點 `note` 作為子標（節點標籤下方 12px 小字，最多 2 行截斷）；預設隱藏，狀態存 `localStorage['discussion-map:<slug>:subs']`；切換後重算連線位置（`renderLinks()`）。
-- **重置版面按鈕**：topbar 的「重置版面」也做成 icon button（只有 SVG icon + localized `aria-label`/`title`），不顯示文字。
+- **自動排列按鈕**：topbar 放一個「自動排列」icon button（只有 SVG icon + localized `aria-label`/`title`，圖示與 flow/arch viewer 相同：三個圓角方塊的 grid），不顯示文字；點擊後清除使用者拖曳座標、重跑樹狀 layout、重繪並自動縮放／置中填滿畫布。
 - **多語系**：介面支援英文／繁中／簡中／日文，依 `navigator.language`（與 `navigator.languages`）自動選擇：`zh-Hant`/`zh-TW`/`zh-HK`/`zh-MO` → 繁中；`zh`/`zh-CN`/`zh-SG`/`zh-Hans` → 簡中；`ja*` → 日文；其餘 → 英文（預設）。所有介面字串（提示、按鈕 aria、聊天面板、選單、空狀態、狀態列、toast、錯誤訊息）都要翻譯；`document.documentElement.lang` 與日期 `toLocaleString(locale)` 跟著 locale；自動同步失敗的 toast 用 localized `syncFailed` 字串。
 
 ## 6. 安全與相容

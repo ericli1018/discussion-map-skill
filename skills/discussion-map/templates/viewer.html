@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__VIEW__ — discussion-map</title>
 <style>
-  :root { --bg:#f4f0e8; --ink:#1f2430; --muted:#6b7280; --card:#ffffff; --surface:#fffdf8; --border:#e2d8c8; --border-strong:#cbbfa9; --accent:#0f766e; --soft:#f1e9db; --blue:#2b6cb0; --green:#2f7d32; --amber:#b7791f; --red:#c53030; --chip-bg:#e6f4f1; --chip-ink:#0b5d57; --chip-border:#cfe7e3; }
+  :root { --bg:#f4f0e8; --ink:#1f2430; --muted:#6b7280; --card:#ffffff; --surface:#fffdf8; --border:#e2d8c8; --border-strong:#cbbfa9; --accent:#0f766e; --soft:#f1e9db; --blue:#2b6cb0; --green:#2f7d32; --amber:#b7791f; --red:#c53030; --chip-bg:#e6f4f1; --chip-ink:#0b5d57; --chip-border:#cfe7e3; --edge-glow:rgba(15,118,110,.35); }
   html[data-theme="dark"] {
-    --bg:#14171c; --ink:#e6e9ef; --muted:#9aa7b8; --card:#232a34; --surface:#1b2028; --border:#2c3440; --border-strong:#46505e; --accent:#2dd4bf; --soft:#242c36; --blue:#60a5fa; --green:#4ade80; --amber:#fbbf24; --red:#f87171; --chip-bg:#17302f; --chip-ink:#8fd6cf; --chip-border:#2b5653;
+    --bg:#14171c; --ink:#e6e9ef; --muted:#9aa7b8; --card:#232a34; --surface:#1b2028; --border:#2c3440; --border-strong:#46505e; --accent:#2dd4bf; --soft:#242c36; --blue:#60a5fa; --green:#4ade80; --amber:#fbbf24; --red:#f87171; --chip-bg:#17302f; --chip-ink:#8fd6cf; --chip-border:#2b5653; --edge-glow:rgba(45,212,191,.45);
   }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif; }
@@ -22,6 +22,7 @@
   .topbar-row.row2 a:hover { border-color:var(--accent); color:var(--accent); }
   .topbar-row.row2 a.active { background:var(--accent); border-color:var(--accent); color:#fff; }
   .topbar button.icon-btn, .topbar a.icon-btn { width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+  .topbar button[hidden] { display:none; }
   .topbar a.icon-btn { border-radius:8px; border:1px solid var(--border-strong); background:var(--card); color:var(--ink); cursor:pointer; }
   .topbar a.icon-btn:hover { border-color:var(--accent); color:var(--accent); }
   .topbar button:focus-visible, .topbar a.icon-btn:focus-visible, .topbar-row.row2 a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -67,7 +68,12 @@
   svg.edges path { fill:none; stroke:var(--border-strong); stroke-width:1.6; pointer-events:stroke; cursor:pointer; }
   svg.edges path.async { stroke-dasharray:6 5; }
   svg.edges path.optional { stroke-dasharray:2 5; }
-  .edge-label { cursor:pointer; position:absolute; font-size:11px; background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:1px 4px; color:var(--muted); transform:translate(-50%,-50%); }
+  svg.edges-top { position:absolute; left:0; top:0; pointer-events:none; color:var(--accent); z-index:4; }
+  svg.edges-top path { fill:none; stroke:var(--accent); stroke-width:3; filter:drop-shadow(0 0 3px var(--edge-glow)); }
+  svg.edges-top path.async { stroke-dasharray:6 5; }
+  svg.edges-top path.optional { stroke-dasharray:2 5; }
+  .edge-label { cursor:pointer; position:absolute; font-size:11px; background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:1px 4px; color:var(--muted); transform:translate(-50%,-50%); max-width:140px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .edge-label.focus { color:var(--accent); border-color:var(--accent); background:var(--card); font-weight:600; z-index:5; }
   .bars { position:relative; margin:8px 0 16px; padding:16px 0; border-top:1px solid var(--border); }
   .bar { position:absolute; height:22px; border-radius:6px; background:var(--accent); color:#fff; font-size:11px; padding:2px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .today { position:absolute; top:0; bottom:0; border-left:2px dashed var(--red); }
@@ -116,6 +122,9 @@
     <h1 id="view-title" class="topbar-title">__TITLE__</h1>
     <span class="spacer"></span>
     <span id="status" class="muted"></span>
+    <button id="layout-btn" class="icon-btn" type="button" aria-label="Auto arrange" title="Auto arrange">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="8.5" y="14" width="7" height="7" rx="1"/></svg>
+    </button>
     <button id="help-btn" class="icon-btn" type="button" aria-label="How to use" title="How to use">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2-3 4"/><path d="M12 17h.01"/></svg>
     </button>
@@ -160,10 +169,10 @@
   var VIEW = '__VIEW__';
   var TOKEN = '__TOKEN__';
   var I18N = {
-    en: { navMap:'Map', navFlow:'Flow', navArch:'Arch', navRoadmap:'Roadmap', navErd:'ERD', navTrace:'Traceability', backHome:'Back to topics', connecting:'Connecting…', connected:'Connected', reconnecting:'Reconnecting…', helpTitle:'How to use', helpFlow:'Right-click a node: rename, connect to another node, change kind (Start / End / Process / Decision), or delete it.|Right-click an edge: delete it.|Right-click empty canvas or a flow chip: add a node, or delete the current/that flow.|Press Delete/Backspace to remove the selected node.|Drag nodes to move them; drag the background to pan; scroll wheel to zoom.|Click a node to set the chat context (nothing sent until Send); click blank space to clear it.|Multiple flows appear as chips at the top; switch flows there.', helpArch:'Right-click a node: rename, connect to another node, change kind (Service / Datastore / Queue / External / Actor), or delete it.|Right-click an edge: delete it.|Right-click a group row: delete that group.|Press Delete/Backspace to remove the selected node.|Right-click empty canvas: add a node.|Drag nodes to move them; drag the background to pan; scroll wheel to zoom.|Click a node to set the chat context (nothing sent until Send); click blank space to clear it.', helpRoadmap:'Roadmap is read-only in the viewer: ask Claude or POST /view to add or edit items and milestones.|Use the chat panel to discuss dates, scope and milestones with Claude.|Use the tabs to switch to the map or other views; theme and help sit in the top bar.', helpErd:'ERD is read-only in the viewer: ask Claude or POST /view to add tables, columns or relations.|Use the chat panel to discuss data-model questions with Claude.|Use the tabs to switch views; theme and help sit in the top bar.', helpTrace:'Traceability is derived from entities.json, links.json and lint — requirements coverage, open decisions and issues update live via SSE.|Use the chat panel to discuss gaps or next steps with Claude.|Use the tabs to switch views; theme and help sit in the top bar.', themeAuto:'Theme: Auto', themeLight:'Theme: Light', themeDark:'Theme: Dark', flowTitle:'Flowchart', archTitle:'Architecture', roadmapTitle:'Roadmap', erdTitle:'ERD', traceTitle:'Traceability', emptyFlow:'No flow.json yet. Ask Claude to create a flow view.', emptyArch:'No arch.json yet. Ask Claude to create an architecture view.', emptyRoadmap:'No roadmap.json yet. Ask Claude to create a roadmap view.', emptyErd:'No erd.json yet. Ask Claude to create an ERD view.', noNodes:'No nodes yet.', groups:'Groups', items:'Items', itemCol:'Item', startCol:'Start', endCol:'End', statusCol:'Status', relations:'Relations', requirements:'Requirements', noRequirements:'No requirement entities yet.', openDecisions:'Open decisions', noOpenDecisions:'No open decisions.', traceLine:'Requirements {a} / {b} · Open decisions {c} · Errors {d} · Warnings {e}', addNode:'+ Node', addEdge:'+ Edge', promptLabel:'Node label', promptFrom:'From node id', promptTo:'To node id', promptEdge:'Edge label (optional)', saveFailed:'Save failed: ', unknownView:'Unknown view', loading:'Loading…', chatTitle:'Discussion', collapseChat:'Collapse', expandChat:'Expand', send:'Send', inputPlaceholder:'Type a message… (Ctrl+Enter to send)', inputPlaceholderNoSelection:'Ask anything directly, or click a node to add its context… (Ctrl+Enter to send)', chatEmpty:'No messages yet. Ask anything directly, or click a node first so Claude sees what you are discussing.', discussingChip:'Discussing「{label}」. Type a message for Claude to see what you are discussing.', discussing:'Discussing: ', nodeLabelPrefix:'Node: ', ctxRename:'Rename', ctxConnect:'Connect to…', ctxKind:'Change kind', ctxDelete:'Delete node', ctxAddNode:'Add node…', ctxEdgeLabel:'Edge label (optional)', flowKind_start:'Start', flowKind_end:'End', flowKind_process:'Process', flowKind_decision:'Decision', archKind_service:'Service', archKind_datastore:'Datastore', archKind_queue:'Queue', archKind_external:'External', archKind_actor:'Actor', edgeStyle_sync:'Sync', edgeStyle_async:'Async', edgeStyle_optional:'Optional', edgeStyle_hot:'Hot', ctxDeleteEdge:'Delete edge', ctxDeleteFlow:'Delete this flow', ctxDeleteGroup:'Delete group', confirmDeleteFlow:'Delete this flow? Its nodes and edges will also be removed.' },
-    'zh-TW': { navMap:'地圖', navFlow:'流程圖', navArch:'架構圖', navRoadmap:'路線圖', navErd:'ERD', navTrace:'追溯', backHome:'回首頁', connecting:'連線中…', connected:'已連線', reconnecting:'重連中…', helpTitle:'操作方法', helpFlow:'節點右鍵：改名、連線到其他節點、更改類型（起始／結束／處理／決策）、刪除節點。|連線右鍵：刪除連線。|畫布空白處或流程 chip 右鍵：新增節點，或刪除目前／該流程。|按 Delete/Backspace 刪除選取節點。|拖曳節點移動位置；拖曳背景平移；滾輪縮放。|點選節點設定對話上下文（送出前不會通知 Claude）；點空白處取消選取。|多個流程顯示在頂部 chips，可切換。', helpArch:'節點右鍵：改名、連線到其他節點、更改類型（服務／資料儲存／佇列／外部系統／角色）、刪除節點。|連線右鍵：刪除連線。|分組列右鍵：刪除該分組。|按 Delete/Backspace 刪除選取節點。|畫布空白處右鍵：新增節點。|拖曳節點移動位置；拖曳背景平移；滾輪縮放。|點選節點設定對話上下文（送出前不會通知 Claude）；點空白處取消選取。', helpRoadmap:'路線圖在 viewer 目前為唯讀：請 Claude 或用 POST /view 新增／修改 items 與 milestones。|用對話面板跟 Claude 討論時間、範圍與里程碑。|上方頁籤可切換其他視圖；主題與說明在 top bar。', helpErd:'ERD 在 viewer 目前為唯讀：請 Claude 或用 POST /view 新增／修改 table、column、relation。|用對話面板跟 Claude 討論資料模型問題。|上方頁籤可切換視圖；主題與說明在 top bar。', helpTrace:'追溯頁由 entities.json、links.json 與 lint 推導：需求覆蓋、待決事項與 issues 會透過 SSE 即時更新。|用對話面板跟 Claude 討論缺口與下一步。|上方頁籤可切換視圖；主題與說明在 top bar。', themeAuto:'主題：自動', themeLight:'主題：日間', themeDark:'主題：夜間', flowTitle:'流程圖', archTitle:'架構圖', roadmapTitle:'路線圖', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'還沒有 flow.json。請 Claude 建立流程圖視圖。', emptyArch:'還沒有 arch.json。請 Claude 建立架構圖視圖。', emptyRoadmap:'還沒有 roadmap.json。請 Claude 建立路線圖視圖。', emptyErd:'還沒有 erd.json。請 Claude 建立 ERD 視圖。', noNodes:'還沒有節點。', groups:'分組', items:'項目', itemCol:'項目', startCol:'開始', endCol:'結束', statusCol:'狀態', relations:'關聯', requirements:'需求', noRequirements:'還沒有 requirement entity。', openDecisions:'待決事項', noOpenDecisions:'沒有待決事項。', traceLine:'需求 {a} / {b} · 待決 {c} · 錯誤 {d} · 警告 {e}', addNode:'＋ 節點', addEdge:'＋ 連線', promptLabel:'節點名稱', promptFrom:'來源節點 id', promptTo:'目標節點 id', promptEdge:'連線標籤（選填）', saveFailed:'儲存失敗：', unknownView:'未知視圖', loading:'載入中…', chatTitle:'討論對話', collapseChat:'收合', expandChat:'展開', send:'送出', inputPlaceholder:'輸入訊息…（Ctrl+Enter 送出）', inputPlaceholderNoSelection:'可直接發問，或先點節點帶入上下文…（Ctrl+Enter 送出）', chatEmpty:'還沒有訊息。可以直接發問，或先點一個節點再送訊息，Claude 就會看到你在討論哪個項目。', discussingChip:'正在討論「{label}」。輸入訊息送給 Claude，他就會看到你在討論這個項目。', discussing:'正在討論：', nodeLabelPrefix:'節點：', ctxRename:'改名', ctxConnect:'連線到…', ctxKind:'更改類型', ctxDelete:'刪除節點', ctxAddNode:'新增節點…', ctxEdgeLabel:'連線標籤（選填）', flowKind_start:'起始', flowKind_end:'結束', flowKind_process:'處理', flowKind_decision:'決策', archKind_service:'服務', archKind_datastore:'資料儲存', archKind_queue:'佇列', archKind_external:'外部系統', archKind_actor:'角色', edgeStyle_sync:'同步', edgeStyle_async:'非同步', edgeStyle_optional:'選用', edgeStyle_hot:'高頻', ctxDeleteEdge:'刪除連線', ctxDeleteFlow:'刪除這個流程', ctxDeleteGroup:'刪除分組', confirmDeleteFlow:'要刪除這個流程嗎？流程內的節點與連線也會一起移除。' },
-    'zh-CN': { navMap:'地图', navFlow:'流程图', navArch:'架构图', navRoadmap:'路线图', navErd:'ERD', navTrace:'追溯', backHome:'回首页', connecting:'连接中…', connected:'已连接', reconnecting:'重连中…', helpTitle:'操作方法', helpFlow:'节点右键：改名、连线到其他节点、更改类型（开始／结束／处理／决策）、删除节点。|连线右键：删除连线。|画布空白处或流程 chip 右键：新增节点，或删除当前／该流程。|按 Delete/Backspace 删除选中节点。|拖动节点移动位置；拖动背景平移；滚轮缩放。|点击节点设置对话上下文（发送前不会通知 Claude）；点击空白处取消选中。|多个流程显示在顶部 chips，可切换。', helpArch:'节点右键：改名、连线到其他节点、更改类型（服务／数据存储／队列／外部系统／角色）、删除节点。|连线右键：删除连线。|分组行右键：删除该分组。|按 Delete/Backspace 删除选中节点。|画布空白处右键：新增节点。|拖动节点移动位置；拖动背景平移；滚轮缩放。|点击节点设置对话上下文（发送前不会通知 Claude）；点击空白处取消选中。', helpRoadmap:'路线图在 viewer 目前为只读：请 Claude 或用 POST /view 新增／修改 items 与 milestones。|用对话面板跟 Claude 讨论时间、范围与里程碑。|上方标签可切换其他视图；主题与说明在 top bar。', helpErd:'ERD 在 viewer 目前为只读：请 Claude 或用 POST /view 新增／修改 table、column、relation。|用对话面板跟 Claude 讨论数据模型问题。|上方标签可切换视图；主题与说明在 top bar。', helpTrace:'追溯页由 entities.json、links.json 与 lint 推导：需求覆盖、待决事项与 issues 会通过 SSE 实时更新。|用对话面板跟 Claude 讨论缺口与下一步。|上方标签可切换视图；主题与说明在 top bar。', themeAuto:'主题：自动', themeLight:'主题：日间', themeDark:'主题：夜间', flowTitle:'流程图', archTitle:'架构图', roadmapTitle:'路线图', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'还没有 flow.json。请 Claude 创建流程图视图。', emptyArch:'还没有 arch.json。请 Claude 创建架构图视图。', emptyRoadmap:'还没有 roadmap.json。请 Claude 创建路线图视图。', emptyErd:'还没有 erd.json。请 Claude 创建 ERD 视图。', noNodes:'还没有节点。', groups:'分组', items:'项目', itemCol:'项目', startCol:'开始', endCol:'结束', statusCol:'状态', relations:'关联', requirements:'需求', noRequirements:'还没有 requirement entity。', openDecisions:'待决事项', noOpenDecisions:'没有待决事项。', traceLine:'需求 {a} / {b} · 待决 {c} · 错误 {d} · 警告 {e}', addNode:'＋ 节点', addEdge:'＋ 连线', promptLabel:'节点名称', promptFrom:'来源节点 id', promptTo:'目标节点 id', promptEdge:'连线标签（选填）', saveFailed:'保存失败：', unknownView:'未知视图', loading:'加载中…', chatTitle:'讨论对话', collapseChat:'收起', expandChat:'展开', send:'发送', inputPlaceholder:'输入消息…（Ctrl+Enter 发送）', inputPlaceholderNoSelection:'可直接发问，或先点节点带入上下文…（Ctrl+Enter 发送）', chatEmpty:'还没有消息。可以直接发问，或先点一个节点再发消息，Claude 就会看到你在讨论哪个项目。', discussingChip:'正在讨论「{label}」。输入消息发给 Claude，他就会看到你在讨论这个项目。', discussing:'正在讨论：', nodeLabelPrefix:'节点：', ctxRename:'改名', ctxConnect:'连线到…', ctxKind:'更改类型', ctxDelete:'删除节点', ctxAddNode:'新增节点…', ctxEdgeLabel:'连线标签（选填）', flowKind_start:'开始', flowKind_end:'结束', flowKind_process:'处理', flowKind_decision:'决策', archKind_service:'服务', archKind_datastore:'数据存储', archKind_queue:'队列', archKind_external:'外部系统', archKind_actor:'角色', edgeStyle_sync:'同步', edgeStyle_async:'异步', edgeStyle_optional:'可选', edgeStyle_hot:'高频', ctxDeleteEdge:'删除连线', ctxDeleteFlow:'删除这个流程', ctxDeleteGroup:'删除分组', confirmDeleteFlow:'要删除这个流程吗？流程内的节点与连线也会一起移除。' },
-    ja: { navMap:'マップ', navFlow:'フロー', navArch:'アーキ', navRoadmap:'ロードマップ', navErd:'ERD', navTrace:'トレース', backHome:'トピック一覧へ', connecting:'接続中…', connected:'接続済み', reconnecting:'再接続中…', helpTitle:'操作方法', helpFlow:'ノード右クリック：名前変更、他ノードへの接続、種類変更（開始／終了／処理／判断）、削除。|エッジ右クリック：エッジを削除。|画布の空白またはフロー chip を右クリック：ノード追加、または現在／そのフローを削除。|Delete/Backspace で選択ノードを削除。|ノードをドラッグで移動・背景ドラッグでパン・ホイールで拡大縮小。|ノードをクリックでチャット文脈を設定（送信するまで通知されません）。空白クリックで解除。|複数フローは上部の chips で切り替え。', helpArch:'ノード右クリック：名前変更、他ノードへの接続、種類変更（サービス／データストア／キュー／外部システム／アクター）、削除。|エッジ右クリック：エッジを削除。|グループ行右クリック：そのグループを削除。|Delete/Backspace で選択ノードを削除。|画布の空白で右クリック：ノード追加。|ノードをドラッグで移動・背景ドラッグでパン・ホイールで拡大縮小。|ノードをクリックでチャット文脈を設定（送信するまで通知されません）。空白クリックで解除。', helpRoadmap:'ロードマップは viewer では読み取り専用：追加・編集は Claude または POST /view で行います。|チャットパネルで日程・範囲・マイルストーンを Claude と議論できます。|上のタブで他のビューへ切替、テーマとヘルプは top bar にあります。', helpErd:'ERD は viewer では読み取り専用：表・列・関連の追加編集は Claude または POST /view で行います。|チャットパネルでデータモデルを Claude と議論できます。|上のタブでビュー切替、テーマとヘルプは top bar にあります。', helpTrace:'トレーサビリティは entities.json・links.json・lint から生成され、要件カバレッジ・未決事項・issues が SSE で更新されます。|チャットパネルで不足や次のステップを Claude と議論できます。|上のタブでビュー切替、テーマとヘルプは top bar にあります。', themeAuto:'テーマ：自動', themeLight:'テーマ：ライト', themeDark:'テーマ：ダーク', flowTitle:'フローチャート', archTitle:'アーキテクチャ', roadmapTitle:'ロードマップ', erdTitle:'ERD', traceTitle:'トレーサビリティ', emptyFlow:'flow.json はまだありません。Claude にフロービューを作成させてください。', emptyArch:'arch.json はまだありません。Claude にアーキテクチャビューを作成させてください。', emptyRoadmap:'roadmap.json はまだありません。Claude にロードマップビューを作成させてください。', emptyErd:'erd.json はまだありません。Claude に ERD ビューを作成させてください。', noNodes:'ノードはまだありません。', groups:'グループ', items:'項目', itemCol:'項目', startCol:'開始', endCol:'終了', statusCol:'状態', relations:'関連', requirements:'要件', noRequirements:'要件エンティティはまだありません。', openDecisions:'未決事項', noOpenDecisions:'未決事項はありません。', traceLine:'要件 {a} / {b} · 未決 {c} · エラー {d} · 警告 {e}', addNode:'＋ ノード', addEdge:'＋ エッジ', promptLabel:'ノード名', promptFrom:'元ノード id', promptTo:'先ノード id', promptEdge:'エッジラベル（任意）', saveFailed:'保存失敗：', unknownView:'不明なビュー', loading:'読み込み中…', chatTitle:'議論チャット', collapseChat:'折りたたむ', expandChat:'展開', send:'送信', inputPlaceholder:'メッセージを入力…（Ctrl+Enter で送信）', inputPlaceholderNoSelection:'そのまま質問できます。ノードをクリックすると文脈が付きます…（Ctrl+Enter で送信）', chatEmpty:'まだメッセージはありません。そのまま質問できます。ノードをクリックしてから送ると、Claude がどの項目について話しているか分かります。', discussingChip:'「{label}」を議論中。メッセージを送ると Claude がどの項目について話しているか分かります。', discussing:'議論中：', nodeLabelPrefix:'ノード：', ctxRename:'名前を変更', ctxConnect:'接続先…', ctxKind:'種類を変更', ctxDelete:'ノードを削除', ctxAddNode:'ノードを追加…', ctxEdgeLabel:'エッジラベル（任意）', flowKind_start:'開始', flowKind_end:'終了', flowKind_process:'処理', flowKind_decision:'判断', archKind_service:'サービス', archKind_datastore:'データストア', archKind_queue:'キュー', archKind_external:'外部システム', archKind_actor:'アクター', edgeStyle_sync:'同期', edgeStyle_async:'非同期', edgeStyle_optional:'任意', edgeStyle_hot:'高頻度', ctxDeleteEdge:'エッジを削除', ctxDeleteFlow:'このフローを削除', ctxDeleteGroup:'グループを削除', confirmDeleteFlow:'このフローを削除しますか？ノードとエッジも一緒に削除されます。' }
+    en: { navMap:'Map', navFlow:'Flow', navArch:'Arch', navRoadmap:'Roadmap', navErd:'ERD', navTrace:'Traceability', backHome:'Back to topics', connecting:'Connecting…', connected:'Connected', reconnecting:'Reconnecting…', helpTitle:'How to use', helpFlow:'Right-click a node: rename, connect to another node, change kind (Start / End / Process / Decision), or delete it.|Right-click an edge: delete it.|Right-click empty canvas or a flow chip: add a node, or delete the current/that flow.|Press Delete/Backspace to remove the selected node.|Drag nodes to move them; drag the background to pan; scroll wheel to zoom.|Click a node to set the chat context (nothing sent until Send); click blank space to clear it.|Multiple flows appear as chips at the top; switch flows there.|The topbar Auto arrange button re-lays out the flow and fits the canvas.', helpArch:'Right-click a node: rename, connect to another node, change kind (Service / Datastore / Queue / External / Actor), or delete it.|Right-click an edge: delete it.|Right-click a group row: delete that group.|Press Delete/Backspace to remove the selected node.|Right-click empty canvas: add a node.|Drag nodes to move them; drag the background to pan; scroll wheel to zoom.|Click a node to set the chat context (nothing sent until Send); click blank space to clear it.|The topbar Auto arrange button re-lays out the architecture and fits the canvas.', helpRoadmap:'Roadmap is read-only in the viewer: ask Claude or POST /view to add or edit items and milestones.|Use the chat panel to discuss dates, scope and milestones with Claude.|Use the tabs to switch to the map or other views; theme and help sit in the top bar.', helpErd:'ERD is read-only in the viewer: ask Claude or POST /view to add tables, columns or relations.|Use the chat panel to discuss data-model questions with Claude.|Use the tabs to switch views; theme and help sit in the top bar.', helpTrace:'Traceability is derived from entities.json, links.json and lint — requirements coverage, open decisions and issues update live via SSE.|Use the chat panel to discuss gaps or next steps with Claude.|Use the tabs to switch views; theme and help sit in the top bar.', themeAuto:'Theme: Auto', themeLight:'Theme: Light', themeDark:'Theme: Dark', flowTitle:'Flowchart', archTitle:'Architecture', roadmapTitle:'Roadmap', erdTitle:'ERD', traceTitle:'Traceability', emptyFlow:'No flow.json yet. Ask Claude to create a flow view.', emptyArch:'No arch.json yet. Ask Claude to create an architecture view.', emptyRoadmap:'No roadmap.json yet. Ask Claude to create a roadmap view.', emptyErd:'No erd.json yet. Ask Claude to create an ERD view.', noNodes:'No nodes yet.', groups:'Groups', items:'Items', itemCol:'Item', startCol:'Start', endCol:'End', statusCol:'Status', relations:'Relations', requirements:'Requirements', noRequirements:'No requirement entities yet.', openDecisions:'Open decisions', noOpenDecisions:'No open decisions.', traceLine:'Requirements {a} / {b} · Open decisions {c} · Errors {d} · Warnings {e}', addNode:'+ Node', addEdge:'+ Edge', promptLabel:'Node label', promptFrom:'From node id', promptTo:'To node id', promptEdge:'Edge label (optional)', saveFailed:'Save failed: ', unknownView:'Unknown view', loading:'Loading…', chatTitle:'Discussion', collapseChat:'Collapse', expandChat:'Expand', send:'Send', inputPlaceholder:'Type a message… (Ctrl+Enter to send)', inputPlaceholderNoSelection:'Ask anything directly, or click a node to add its context… (Ctrl+Enter to send)', chatEmpty:'No messages yet. Ask anything directly, or click a node first so Claude sees what you are discussing.', discussingChip:'Discussing「{label}」. Type a message for Claude to see what you are discussing.', discussing:'Discussing: ', nodeLabelPrefix:'Node: ', ctxRename:'Rename', ctxConnect:'Connect to…', ctxKind:'Change kind', ctxDelete:'Delete node', ctxAddNode:'Add node…', ctxEdgeLabel:'Edge label (optional)', flowKind_start:'Start', flowKind_end:'End', flowKind_process:'Process', flowKind_decision:'Decision', archKind_service:'Service', archKind_datastore:'Datastore', archKind_queue:'Queue', archKind_external:'External', archKind_actor:'Actor', edgeStyle_sync:'Sync', edgeStyle_async:'Async', edgeStyle_optional:'Optional', edgeStyle_hot:'Hot', autoLayout:'Auto arrange', ctxDeleteEdge:'Delete edge', ctxDeleteFlow:'Delete this flow', ctxDeleteGroup:'Delete group', confirmDeleteFlow:'Delete this flow? Its nodes and edges will also be removed.' },
+    'zh-TW': { navMap:'地圖', navFlow:'流程圖', navArch:'架構圖', navRoadmap:'路線圖', navErd:'ERD', navTrace:'追溯', backHome:'回首頁', connecting:'連線中…', connected:'已連線', reconnecting:'重連中…', helpTitle:'操作方法', helpFlow:'節點右鍵：改名、連線到其他節點、更改類型（起始／結束／處理／決策）、刪除節點。|連線右鍵：刪除連線。|畫布空白處或流程 chip 右鍵：新增節點，或刪除目前／該流程。|按 Delete/Backspace 刪除選取節點。|拖曳節點移動位置；拖曳背景平移；滾輪縮放。|點選節點設定對話上下文（送出前不會通知 Claude）；點空白處取消選取。|多個流程顯示在頂部 chips，可切換。|top bar 的「自動排列」會重新排列流程並縮放填滿畫布。', helpArch:'節點右鍵：改名、連線到其他節點、更改類型（服務／資料儲存／佇列／外部系統／角色）、刪除節點。|連線右鍵：刪除連線。|分組列右鍵：刪除該分組。|按 Delete/Backspace 刪除選取節點。|畫布空白處右鍵：新增節點。|拖曳節點移動位置；拖曳背景平移；滾輪縮放。|點選節點設定對話上下文（送出前不會通知 Claude）；點空白處取消選取。|top bar 的「自動排列」會重新排列架構並縮放填滿畫布。', helpRoadmap:'路線圖在 viewer 目前為唯讀：請 Claude 或用 POST /view 新增／修改 items 與 milestones。|用對話面板跟 Claude 討論時間、範圍與里程碑。|上方頁籤可切換其他視圖；主題與說明在 top bar。', helpErd:'ERD 在 viewer 目前為唯讀：請 Claude 或用 POST /view 新增／修改 table、column、relation。|用對話面板跟 Claude 討論資料模型問題。|上方頁籤可切換視圖；主題與說明在 top bar。', helpTrace:'追溯頁由 entities.json、links.json 與 lint 推導：需求覆蓋、待決事項與 issues 會透過 SSE 即時更新。|用對話面板跟 Claude 討論缺口與下一步。|上方頁籤可切換視圖；主題與說明在 top bar。', themeAuto:'主題：自動', themeLight:'主題：日間', themeDark:'主題：夜間', flowTitle:'流程圖', archTitle:'架構圖', roadmapTitle:'路線圖', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'還沒有 flow.json。請 Claude 建立流程圖視圖。', emptyArch:'還沒有 arch.json。請 Claude 建立架構圖視圖。', emptyRoadmap:'還沒有 roadmap.json。請 Claude 建立路線圖視圖。', emptyErd:'還沒有 erd.json。請 Claude 建立 ERD 視圖。', noNodes:'還沒有節點。', groups:'分組', items:'項目', itemCol:'項目', startCol:'開始', endCol:'結束', statusCol:'狀態', relations:'關聯', requirements:'需求', noRequirements:'還沒有 requirement entity。', openDecisions:'待決事項', noOpenDecisions:'沒有待決事項。', traceLine:'需求 {a} / {b} · 待決 {c} · 錯誤 {d} · 警告 {e}', addNode:'＋ 節點', addEdge:'＋ 連線', promptLabel:'節點名稱', promptFrom:'來源節點 id', promptTo:'目標節點 id', promptEdge:'連線標籤（選填）', saveFailed:'儲存失敗：', unknownView:'未知視圖', loading:'載入中…', chatTitle:'討論對話', collapseChat:'收合', expandChat:'展開', send:'送出', inputPlaceholder:'輸入訊息…（Ctrl+Enter 送出）', inputPlaceholderNoSelection:'可直接發問，或先點節點帶入上下文…（Ctrl+Enter 送出）', chatEmpty:'還沒有訊息。可以直接發問，或先點一個節點再送訊息，Claude 就會看到你在討論哪個項目。', discussingChip:'正在討論「{label}」。輸入訊息送給 Claude，他就會看到你在討論這個項目。', discussing:'正在討論：', nodeLabelPrefix:'節點：', ctxRename:'改名', ctxConnect:'連線到…', ctxKind:'更改類型', ctxDelete:'刪除節點', ctxAddNode:'新增節點…', ctxEdgeLabel:'連線標籤（選填）', flowKind_start:'起始', flowKind_end:'結束', flowKind_process:'處理', flowKind_decision:'決策', archKind_service:'服務', archKind_datastore:'資料儲存', archKind_queue:'佇列', archKind_external:'外部系統', archKind_actor:'角色', edgeStyle_sync:'同步', edgeStyle_async:'非同步', edgeStyle_optional:'選用', edgeStyle_hot:'高頻', autoLayout:'自動排列', ctxDeleteEdge:'刪除連線', ctxDeleteFlow:'刪除這個流程', ctxDeleteGroup:'刪除分組', confirmDeleteFlow:'要刪除這個流程嗎？流程內的節點與連線也會一起移除。' },
+    'zh-CN': { navMap:'地图', navFlow:'流程图', navArch:'架构图', navRoadmap:'路线图', navErd:'ERD', navTrace:'追溯', backHome:'回首页', connecting:'连接中…', connected:'已连接', reconnecting:'重连中…', helpTitle:'操作方法', helpFlow:'节点右键：改名、连线到其他节点、更改类型（开始／结束／处理／决策）、删除节点。|连线右键：删除连线。|画布空白处或流程 chip 右键：新增节点，或删除当前／该流程。|按 Delete/Backspace 删除选中节点。|拖动节点移动位置；拖动背景平移；滚轮缩放。|点击节点设置对话上下文（发送前不会通知 Claude）；点击空白处取消选中。|多个流程显示在顶部 chips，可切换。|top bar 的「自动排列」会重新排列流程并缩放填满画布。', helpArch:'节点右键：改名、连线到其他节点、更改类型（服务／数据存储／队列／外部系统／角色）、删除节点。|连线右键：删除连线。|分组行右键：删除该分组。|按 Delete/Backspace 删除选中节点。|画布空白处右键：新增节点。|拖动节点移动位置；拖动背景平移；滚轮缩放。|点击节点设置对话上下文（发送前不会通知 Claude）；点击空白处取消选中。|top bar 的「自动排列」会重新排列架构并缩放填满画布。', helpRoadmap:'路线图在 viewer 目前为只读：请 Claude 或用 POST /view 新增／修改 items 与 milestones。|用对话面板跟 Claude 讨论时间、范围与里程碑。|上方标签可切换其他视图；主题与说明在 top bar。', helpErd:'ERD 在 viewer 目前为只读：请 Claude 或用 POST /view 新增／修改 table、column、relation。|用对话面板跟 Claude 讨论数据模型问题。|上方标签可切换视图；主题与说明在 top bar。', helpTrace:'追溯页由 entities.json、links.json 与 lint 推导：需求覆盖、待决事项与 issues 会通过 SSE 实时更新。|用对话面板跟 Claude 讨论缺口与下一步。|上方标签可切换视图；主题与说明在 top bar。', themeAuto:'主题：自动', themeLight:'主题：日间', themeDark:'主题：夜间', flowTitle:'流程图', archTitle:'架构图', roadmapTitle:'路线图', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'还没有 flow.json。请 Claude 创建流程图视图。', emptyArch:'还没有 arch.json。请 Claude 创建架构图视图。', emptyRoadmap:'还没有 roadmap.json。请 Claude 创建路线图视图。', emptyErd:'还没有 erd.json。请 Claude 创建 ERD 视图。', noNodes:'还没有节点。', groups:'分组', items:'项目', itemCol:'项目', startCol:'开始', endCol:'结束', statusCol:'状态', relations:'关联', requirements:'需求', noRequirements:'还没有 requirement entity。', openDecisions:'待决事项', noOpenDecisions:'没有待决事项。', traceLine:'需求 {a} / {b} · 待决 {c} · 错误 {d} · 警告 {e}', addNode:'＋ 节点', addEdge:'＋ 连线', promptLabel:'节点名称', promptFrom:'来源节点 id', promptTo:'目标节点 id', promptEdge:'连线标签（选填）', saveFailed:'保存失败：', unknownView:'未知视图', loading:'加载中…', chatTitle:'讨论对话', collapseChat:'收起', expandChat:'展开', send:'发送', inputPlaceholder:'输入消息…（Ctrl+Enter 发送）', inputPlaceholderNoSelection:'可直接发问，或先点节点带入上下文…（Ctrl+Enter 发送）', chatEmpty:'还没有消息。可以直接发问，或先点一个节点再发消息，Claude 就会看到你在讨论哪个项目。', discussingChip:'正在讨论「{label}」。输入消息发给 Claude，他就会看到你在讨论这个项目。', discussing:'正在讨论：', nodeLabelPrefix:'节点：', ctxRename:'改名', ctxConnect:'连线到…', ctxKind:'更改类型', ctxDelete:'删除节点', ctxAddNode:'新增节点…', ctxEdgeLabel:'连线标签（选填）', flowKind_start:'开始', flowKind_end:'结束', flowKind_process:'处理', flowKind_decision:'决策', archKind_service:'服务', archKind_datastore:'数据存储', archKind_queue:'队列', archKind_external:'外部系统', archKind_actor:'角色', edgeStyle_sync:'同步', edgeStyle_async:'异步', edgeStyle_optional:'可选', edgeStyle_hot:'高频', autoLayout:'自动排列', ctxDeleteEdge:'删除连线', ctxDeleteFlow:'删除这个流程', ctxDeleteGroup:'删除分组', confirmDeleteFlow:'要删除这个流程吗？流程内的节点与连线也会一起移除。' },
+    ja: { navMap:'マップ', navFlow:'フロー', navArch:'アーキ', navRoadmap:'ロードマップ', navErd:'ERD', navTrace:'トレース', backHome:'トピック一覧へ', connecting:'接続中…', connected:'接続済み', reconnecting:'再接続中…', helpTitle:'操作方法', helpFlow:'ノード右クリック：名前変更、他ノードへの接続、種類変更（開始／終了／処理／判断）、削除。|エッジ右クリック：エッジを削除。|画布の空白またはフロー chip を右クリック：ノード追加、または現在／そのフローを削除。|Delete/Backspace で選択ノードを削除。|ノードをドラッグで移動・背景ドラッグでパン・ホイールで拡大縮小。|ノードをクリックでチャット文脈を設定（送信するまで通知されません）。空白クリックで解除。|複数フローは上部の chips で切り替え。|top bar の「自動整列」でフローを再配置し、キャンバスに収まるよう調整します。', helpArch:'ノード右クリック：名前変更、他ノードへの接続、種類変更（サービス／データストア／キュー／外部システム／アクター）、削除。|エッジ右クリック：エッジを削除。|グループ行右クリック：そのグループを削除。|Delete/Backspace で選択ノードを削除。|画布の空白で右クリック：ノード追加。|ノードをドラッグで移動・背景ドラッグでパン・ホイールで拡大縮小。|ノードをクリックでチャット文脈を設定（送信するまで通知されません）。空白クリックで解除。|top bar の「自動整列」でアーキテクチャを再配置し、キャンバスに収まるよう調整します。', helpRoadmap:'ロードマップは viewer では読み取り専用：追加・編集は Claude または POST /view で行います。|チャットパネルで日程・範囲・マイルストーンを Claude と議論できます。|上のタブで他のビューへ切替、テーマとヘルプは top bar にあります。', helpErd:'ERD は viewer では読み取り専用：表・列・関連の追加編集は Claude または POST /view で行います。|チャットパネルでデータモデルを Claude と議論できます。|上のタブでビュー切替、テーマとヘルプは top bar にあります。', helpTrace:'トレーサビリティは entities.json・links.json・lint から生成され、要件カバレッジ・未決事項・issues が SSE で更新されます。|チャットパネルで不足や次のステップを Claude と議論できます。|上のタブでビュー切替、テーマとヘルプは top bar にあります。', themeAuto:'テーマ：自動', themeLight:'テーマ：ライト', themeDark:'テーマ：ダーク', flowTitle:'フローチャート', archTitle:'アーキテクチャ', roadmapTitle:'ロードマップ', erdTitle:'ERD', traceTitle:'トレーサビリティ', emptyFlow:'flow.json はまだありません。Claude にフロービューを作成させてください。', emptyArch:'arch.json はまだありません。Claude にアーキテクチャビューを作成させてください。', emptyRoadmap:'roadmap.json はまだありません。Claude にロードマップビューを作成させてください。', emptyErd:'erd.json はまだありません。Claude に ERD ビューを作成させてください。', noNodes:'ノードはまだありません。', groups:'グループ', items:'項目', itemCol:'項目', startCol:'開始', endCol:'終了', statusCol:'状態', relations:'関連', requirements:'要件', noRequirements:'要件エンティティはまだありません。', openDecisions:'未決事項', noOpenDecisions:'未決事項はありません。', traceLine:'要件 {a} / {b} · 未決 {c} · エラー {d} · 警告 {e}', addNode:'＋ ノード', addEdge:'＋ エッジ', promptLabel:'ノード名', promptFrom:'元ノード id', promptTo:'先ノード id', promptEdge:'エッジラベル（任意）', saveFailed:'保存失敗：', unknownView:'不明なビュー', loading:'読み込み中…', chatTitle:'議論チャット', collapseChat:'折りたたむ', expandChat:'展開', send:'送信', inputPlaceholder:'メッセージを入力…（Ctrl+Enter で送信）', inputPlaceholderNoSelection:'そのまま質問できます。ノードをクリックすると文脈が付きます…（Ctrl+Enter で送信）', chatEmpty:'まだメッセージはありません。そのまま質問できます。ノードをクリックしてから送ると、Claude がどの項目について話しているか分かります。', discussingChip:'「{label}」を議論中。メッセージを送ると Claude がどの項目について話しているか分かります。', discussing:'議論中：', nodeLabelPrefix:'ノード：', ctxRename:'名前を変更', ctxConnect:'接続先…', ctxKind:'種類を変更', ctxDelete:'ノードを削除', ctxAddNode:'ノードを追加…', ctxEdgeLabel:'エッジラベル（任意）', flowKind_start:'開始', flowKind_end:'終了', flowKind_process:'処理', flowKind_decision:'判断', archKind_service:'サービス', archKind_datastore:'データストア', archKind_queue:'キュー', archKind_external:'外部システム', archKind_actor:'アクター', edgeStyle_sync:'同期', edgeStyle_async:'非同期', edgeStyle_optional:'任意', edgeStyle_hot:'高頻度', autoLayout:'自動整列', ctxDeleteEdge:'エッジを削除', ctxDeleteFlow:'このフローを削除', ctxDeleteGroup:'グループを削除', confirmDeleteFlow:'このフローを削除しますか？ノードとエッジも一緒に削除されます。' }
   };
   function detectLocale() {
     var langs = [navigator.language || ''].concat(navigator.languages || []).map(function (s) { return String(s).toLowerCase(); });
@@ -199,9 +208,12 @@
     d.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); openNodeMenu(n, e.clientX, e.clientY); });
     return d; }
   var state = { ents: {}, links: [] };
+  var query = new URLSearchParams(window.location.search);
+  var focusId = query.get('focus');
+  var focusPending = !!focusId;
   var selectedId = null;
   var selectedLabel = null;
-  var selectedFlowId = null;
+  var selectedFlowId = query.get('flow') || null;
   var currentDoc = null;
   function flowList(doc) {
     if (!doc) return [];
@@ -246,6 +258,10 @@
   if (themeMQ && themeMQ.addEventListener) themeMQ.addEventListener('change', applyTheme);
   themeBtn.addEventListener('click', function () { themeMode = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length]; try { localStorage.setItem(THEME_KEY, themeMode); } catch (e) {} applyTheme(); });
   applyTheme();
+  var layoutBtn = document.getElementById('layout-btn');
+  var layoutLabel = T('autoLayout'); layoutBtn.setAttribute('aria-label', layoutLabel); layoutBtn.title = layoutLabel;
+  if (VIEW !== 'flow' && VIEW !== 'arch') layoutBtn.hidden = true;
+  layoutBtn.addEventListener('click', autoArrange);
 
   // ---- help popover ----
   var helpBtn = document.getElementById('help-btn'), helpPop = document.getElementById('help-pop');
@@ -259,25 +275,136 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') helpPop.hidden = true; });
 
   // ---- drawing ----
-  function layoutNodes(nodes, edges) {
-    var incoming = {}; nodes.forEach(function (n) { incoming[n.id] = 0; });
-    (edges || []).forEach(function (e) { if (e.to in incoming) incoming[e.to]++; });
-    var depth = {}; var queue = nodes.filter(function (n) { return !incoming[n.id]; }).map(function (n) { depth[n.id] = 0; return n.id; });
-    var adj = {}; (edges || []).forEach(function (e) { (adj[e.from] = adj[e.from] || []).push(e.to); });
-    while (queue.length) { var id = queue.shift(); (adj[id] || []).forEach(function (to) { depth[to] = Math.max(depth[to] || 0, depth[id] + 1); incoming[to]--; if (incoming[to] === 0) queue.push(to); }); }
-    nodes.forEach(function (n) { if (depth[n.id] === undefined) depth[n.id] = 0; });
-    var cols = {}; var maxDepth = 0;
-    nodes.forEach(function (n) { var d = depth[n.id]; (cols[d] = cols[d] || []).push(n); maxDepth = Math.max(maxDepth, d); });
-    var pos = {}; var width = (maxDepth + 1) * 280 + 40;
-    Object.keys(cols).forEach(function (d) { cols[d].forEach(function (n, i) { pos[n.id] = { x: Number(d) * 280 + 20, y: i * 110 + 30 }; }); });
-    return { pos: pos, width: width, height: Math.max(420, Math.max.apply(null, nodes.map(function (n) { return pos[n.id].y + 90; }).concat([420]))) };
+  function layoutNodes(nodes, edges, fromSink) {
+    var byId = {}; nodes.forEach(function (n) { byId[n.id] = true; });
+    var valid = (edges || []).filter(function (e) { return byId[e.from] && byId[e.to]; });
+    var depth = {};
+    if (fromSink) {
+      // Longest distance to a sink: keeps services next to the stores they write to.
+      var out = {}, rev = {};
+      nodes.forEach(function (n) { out[n.id] = 0; rev[n.id] = []; });
+      valid.forEach(function (e) { out[e.from]++; rev[e.to].push(e.from); });
+      var q = []; nodes.forEach(function (n) { if (out[n.id] === 0) { depth[n.id] = 0; q.push(n.id); } });
+      var qi = 0;
+      while (qi < q.length) {
+        var id = q[qi++];
+        rev[id].forEach(function (p) {
+          depth[p] = Math.max(depth[p] === undefined ? 0 : depth[p], depth[id] + 1);
+          out[p]--; if (out[p] === 0) q.push(p);
+        });
+      }
+      nodes.forEach(function (n) {
+        if (depth[n.id] !== undefined) return;
+        depth[n.id] = 0;
+        var cq = [n.id];
+        while (cq.length) {
+          var u = cq.shift();
+          rev[u].forEach(function (p) { if (depth[p] === undefined) { depth[p] = depth[u] + 1; cq.push(p); } });
+        }
+      });
+    } else {
+      var incoming = {}, adj = {};
+      nodes.forEach(function (n) { incoming[n.id] = 0; adj[n.id] = []; });
+      valid.forEach(function (e) { incoming[e.to]++; adj[e.from].push(e.to); });
+      var q = []; nodes.forEach(function (n) { if (incoming[n.id] === 0) { depth[n.id] = 0; q.push(n.id); } });
+      var qi = 0;
+      while (qi < q.length) {
+        var id = q[qi++];
+        adj[id].forEach(function (to) {
+          depth[to] = Math.max(depth[to] === undefined ? 0 : depth[to], depth[id] + 1);
+          incoming[to]--; if (incoming[to] === 0) q.push(to);
+        });
+      }
+      nodes.forEach(function (n) {
+        if (depth[n.id] !== undefined) return;
+        depth[n.id] = 0;
+        var cq = [n.id];
+        while (cq.length) {
+          var u = cq.shift();
+          adj[u].forEach(function (v) { if (depth[v] === undefined) { depth[v] = depth[u] + 1; cq.push(v); } });
+        }
+      });
+    }
+    var maxDepth = 0; nodes.forEach(function (n) { maxDepth = Math.max(maxDepth, depth[n.id]); });
+    var cols = {};
+    nodes.forEach(function (n) {
+      var c = fromSink ? (maxDepth - depth[n.id]) : depth[n.id];
+      (cols[c] = cols[c] || []).push(n);
+    });
+    var colOrder = []; for (var c = 0; c <= maxDepth; c++) if (cols[c]) colOrder.push(c);
+    var preds = {}, succs = {};
+    nodes.forEach(function (n) { preds[n.id] = []; succs[n.id] = []; });
+    valid.forEach(function (e) { succs[e.from].push(e.to); preds[e.to].push(e.from); });
+    var rank = {};
+    colOrder.forEach(function (c) { cols[c].forEach(function (n, i) { rank[n.id] = i; }); });
+    // Barycenter sweeps reduce edge crossings.
+    for (var sweep = 0; sweep < 4; sweep++) {
+      colOrder.forEach(function (c) {
+        cols[c].sort(function (a, b) {
+          function avg(n) {
+            var p = preds[n.id].filter(function (id) { return rank[id] !== undefined; });
+            return p.length ? p.reduce(function (sum, id) { return sum + rank[id]; }, 0) / p.length : rank[n.id];
+          }
+          return avg(a) - avg(b);
+        });
+        cols[c].forEach(function (n, i) { rank[n.id] = i; });
+      });
+      for (var ci = colOrder.length - 1; ci >= 0; ci--) {
+        cols[colOrder[ci]].sort(function (a, b) {
+          function avg(n) {
+            var s = succs[n.id].filter(function (id) { return rank[id] !== undefined; });
+            return s.length ? s.reduce(function (sum, id) { return sum + rank[id]; }, 0) / s.length : rank[n.id];
+          }
+          return avg(a) - avg(b);
+        });
+        cols[colOrder[ci]].forEach(function (n, i) { rank[n.id] = i; });
+      }
+    }
+    var COL = 280, ROW_H = 110;
+    var maxCount = 0; colOrder.forEach(function (c) { maxCount = Math.max(maxCount, cols[c].length); });
+    var colCount = colOrder.length;
+    var scoreH = Math.min(1, 1200 / (colCount * COL + 40)) * Math.min(1, 650 / (maxCount * ROW_H + 40));
+    var scoreV = Math.min(1, 1200 / (maxCount * COL + 40)) * Math.min(1, 650 / (colCount * 95 + 40));
+    var vertical = colCount >= maxCount || scoreV > scoreH * 1.25;
+    var ROW_V = colCount <= 7 ? 135 : 95;
+    var pos = {}, width, height;
+    if (vertical) {
+      width = maxCount * COL + 40;
+      height = Math.max(420, colCount * ROW_V + 40);
+      colOrder.forEach(function (c, ci) {
+        var layer = cols[c], len = layer.length;
+        layer.forEach(function (n, i) {
+          pos[n.id] = { x: 20 + ((maxCount - len) / 2 + i) * COL, y: ci * ROW_V + 30 };
+        });
+      });
+    } else {
+      width = colCount * COL + 40;
+      height = Math.max(420, maxCount * ROW_H + 40);
+      colOrder.forEach(function (c, ci) {
+        var layer = cols[c], len = layer.length;
+        layer.forEach(function (n, i) {
+          pos[n.id] = { x: ci * COL + 20, y: 30 + ((maxCount - len) / 2 + i) * ROW_H };
+        });
+      });
+    }
+    return { pos: pos, width: width, height: height };
   }
   var canvasEl = null;
   var viewState = { tx: 0, ty: 0, scale: 1 };
+  var fitRequested = true;
   function applyView() { if (canvasEl) canvasEl.style.transform = 'translate(' + viewState.tx + 'px,' + viewState.ty + 'px) scale(' + viewState.scale + ')'; }
+  function fitCanvas(wrap, width, height) {
+    var vw = wrap.clientWidth || width;
+    var vh = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 16);
+    var s = Math.min(1, Math.max(0.3, Math.min((vw - 16) / width, (vh - 16) / height)));
+    viewState.scale = s;
+    viewState.tx = Math.max(0, (vw - width * s) / 2);
+    viewState.ty = Math.max(0, (vh - height * s) / 2);
+    applyView();
+  }
   function drawGraph(nodes, edges, edgeClass, layoutMap) {
     if (!nodes || !nodes.length) { canvasEl = null; app.appendChild(el('div', 'empty', T('noNodes'))); return; }
-    var auto = layoutNodes(nodes, edges);
+    var auto = layoutNodes(nodes, edges, VIEW === 'arch');
     var pos = {};
     nodes.forEach(function (n) {
       var p = layoutMap && layoutMap[n.id];
@@ -294,26 +421,60 @@
     var poly = document.createElementNS('http://www.w3.org/2000/svg', 'path'); poly.setAttribute('d','M0,0 L8,4 L0,8 z'); poly.setAttribute('fill','currentColor'); marker.appendChild(poly); defs.appendChild(marker); svg.appendChild(defs);
     var layer = document.createElementNS('http://www.w3.org/2000/svg', 'g'); svg.appendChild(layer);
     canvas.appendChild(svg);
+    var topSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); topSvg.setAttribute('class', 'edges edges-top'); topSvg.setAttribute('width', width); topSvg.setAttribute('height', height);
+    var tdefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs'); var tmarker = document.createElementNS('http://www.w3.org/2000/svg', 'marker'); tmarker.setAttribute('id','arrow-top'); tmarker.setAttribute('markerWidth','8'); tmarker.setAttribute('markerHeight','8'); tmarker.setAttribute('refX','7'); tmarker.setAttribute('refY','4'); tmarker.setAttribute('orient','auto');
+    var tpoly = document.createElementNS('http://www.w3.org/2000/svg', 'path'); tpoly.setAttribute('d','M0,0 L8,4 L0,8 z'); tpoly.setAttribute('fill','currentColor'); tmarker.appendChild(tpoly); tdefs.appendChild(tmarker); topSvg.appendChild(tdefs);
+    var topLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g'); topSvg.appendChild(topLayer);
+    canvas.appendChild(topSvg);
     var nodeEls = {};
     var edgeLabels = [];
     function renderEdges() {
       layer.textContent = '';
+      topLayer.textContent = '';
       edgeLabels.forEach(function (m) { m.remove(); }); edgeLabels = [];
-      (edges || []).forEach(function (e) {
+      (edges || []).forEach(function (e, idx) {
         if (!pos[e.from] || !pos[e.to]) return;
         var a = nodeEls[e.from], b = nodeEls[e.to];
-        var ax = pos[e.from].x + (a ? a.offsetWidth : 180); var ay = pos[e.from].y + (a ? a.offsetHeight : 40) / 2;
-        var bx = pos[e.to].x; var by = pos[e.to].y + (b ? b.offsetHeight : 40) / 2;
-        var mx = (ax + bx) / 2;
+        if (!a || !b) return;
+        var pa = pos[e.from], pb = pos[e.to];
+        var aw = a.offsetWidth, ah = a.offsetHeight, bw = b.offsetWidth, bh = b.offsetHeight;
+        var acx = pa.x + aw / 2, acy = pa.y + ah / 2;
+        var bcx = pb.x + bw / 2, bcy = pb.y + bh / 2;
+        var dx = bcx - acx, dy = bcy - acy;
+        var sx, sy, tx, ty, c1x, c1y, c2x, c2y;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          // Mostly horizontal: connect facing left/right sides.
+          if (dx >= 0) { sx = pa.x + aw; sy = acy; tx = pb.x; ty = bcy; c1x = sx + dx * 0.45; c1y = sy; c2x = tx - dx * 0.45; c2y = ty; }
+          else { sx = pa.x; sy = acy; tx = pb.x + bw; ty = bcy; c1x = sx + dx * 0.45; c1y = sy; c2x = tx - dx * 0.45; c2y = ty; }
+        } else {
+          // Mostly vertical: connect facing top/bottom sides.
+          if (dy >= 0) { sx = acx; sy = pa.y + ah; tx = bcx; ty = pb.y; c1x = sx; c1y = sy + dy * 0.45; c2x = tx; c2y = ty - dy * 0.45; }
+          else { sx = acx; sy = pa.y; tx = bcx; ty = pb.y + bh; c1x = sx; c1y = sy + dy * 0.45; c2x = tx; c2y = ty - dy * 0.45; }
+        }
+        var t = (idx % 2 === 0) ? 0.35 : 0.65, mt = 1 - t;
+        function bez(a, b, c, d) { return mt * mt * mt * a + 3 * mt * mt * t * b + 3 * mt * t * t * c + t * t * t * d; }
+        var mx = bez(sx, c1x, c2x, tx);
+        var my = bez(sy, c1y, c2y, ty);
+        var edgeD = 'M ' + sx + ' ' + sy + ' C ' + c1x + ' ' + c1y + ', ' + c2x + ' ' + c2y + ', ' + tx + ' ' + ty;
         var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        p.setAttribute('d', 'M ' + ax + ' ' + ay + ' C ' + mx + ' ' + ay + ', ' + mx + ' ' + by + ', ' + bx + ' ' + by);
+        p.setAttribute('d', edgeD);
         p.setAttribute('class', edgeClass ? edgeClass(e) : '');
         p.setAttribute('marker-end', 'url(#arrow)');
         p.addEventListener('contextmenu', function (ev) { ev.preventDefault(); ev.stopPropagation(); showCtx(ev.clientX, ev.clientY, [[T('ctxDeleteEdge'), function () { deleteEdge(e); }]]); });
         layer.appendChild(p);
+        var related = selectedId && (e.from === selectedId || e.to === selectedId);
+        if (related) {
+          var tp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          tp.setAttribute('d', edgeD);
+          tp.setAttribute('class', edgeClass ? edgeClass(e) : '');
+          tp.setAttribute('marker-end', 'url(#arrow-top)');
+          topLayer.appendChild(tp);
+        }
         if (e.label) {
           var lab = el('div', 'edge-label', typeof e.label === 'string' ? e.label : '');
-          lab.style.left = mx + 'px'; lab.style.top = ((ay + by) / 2) + 'px';
+          lab.title = typeof e.label === 'string' ? e.label : '';
+          if (related) lab.classList.add('focus');
+          lab.style.left = mx + 'px'; lab.style.top = my + 'px';
           lab.addEventListener('contextmenu', function (ev) { ev.preventDefault(); ev.stopPropagation(); showCtx(ev.clientX, ev.clientY, [[T('ctxDeleteEdge'), function () { deleteEdge(e); }]]); });
           canvas.appendChild(lab); edgeLabels.push(lab);
         }
@@ -352,7 +513,25 @@
       canvas.appendChild(card);
     });
     renderEdges();
-    canvasEl = canvas; viewState = { tx: 0, ty: 0, scale: 1 }; applyView();
+    canvasEl = canvas;
+    if (fitRequested) { fitRequested = false; fitCanvas(wrap, width, height); } else { applyView(); }
+    if (focusPending && focusId && pos[focusId] && nodeEls[focusId]) {
+      focusPending = false;
+      for (var fi = 0; fi < nodes.length; fi++) if (nodes[fi].id === focusId) {
+        selectedId = focusId;
+        selectedLabel = resolve(nodes[fi], state.ents).label;
+        break;
+      }
+      nodeEls[focusId].classList.add('selected');
+      renderEdges();
+      updateChatState();
+      var fcard = nodeEls[focusId];
+      var fcx = pos[focusId].x + fcard.offsetWidth / 2, fcy = pos[focusId].y + fcard.offsetHeight / 2;
+      var fvh = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 16);
+      viewState.tx = wrap.clientWidth / 2 - fcx * viewState.scale;
+      viewState.ty = fvh / 2 - fcy * viewState.scale;
+      applyView();
+    }
     wrap.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
       if (e.target.closest && e.target.closest('.vnode')) return;
@@ -449,6 +628,15 @@
     var f = editTarget(); if (!f || !selectedId) return null;
     return (f.nodes || []).filter(function (n) { return n.id === selectedId; })[0] || null;
   }
+  function autoArrange() {
+    if (VIEW !== 'flow' && VIEW !== 'arch') return;
+    var f = editTarget(); if (!f) return;
+    var auto = layoutNodes(f.nodes || [], f.edges || [], VIEW === 'arch');
+    f.layout = {};
+    Object.keys(auto.pos).forEach(function (id) { f.layout[id] = { x: auto.pos[id].x, y: auto.pos[id].y }; });
+    fitRequested = true;
+    postView();
+  }
   function openNodeMenu(n, x, y) {
     if (VIEW !== 'flow' && VIEW !== 'arch') return;
     var items = [];
@@ -493,13 +681,16 @@
       var flows = flowList(doc);
       if (!Array.isArray(doc.flows)) doc = { title: doc.title, flows: flows };
       currentDoc = doc;
-      if (!flows.some(function (f) { return f.id === selectedFlowId; })) selectedFlowId = flows.length ? flows[0].id : null;
+      if (!flows.some(function (f) { return f.id === selectedFlowId; })) {
+        var focusFlow = focusPending && focusId ? flows.filter(function (f) { return (f.nodes || []).some(function (n) { return n.id === focusId; }); })[0] : null;
+        selectedFlowId = focusFlow ? focusFlow.id : (flows.length ? flows[0].id : null);
+      }
       app.appendChild(el('h1', '', doc.title || T('flowTitle')));
       if (flows.length > 1) {
         var tabs = el('div', 'flow-tabs');
         flows.forEach(function (f) {
           var b = el('button', f.id === selectedFlowId ? 'active' : '', f.title || f.id);
-          b.addEventListener('click', function () { selectedFlowId = f.id; render(); });
+          b.addEventListener('click', function () { selectedFlowId = f.id; fitRequested = true; render(); });
           b.addEventListener('contextmenu', function (ev) { ev.preventDefault(); ev.stopPropagation(); showCtx(ev.clientX, ev.clientY, [[T('ctxDeleteFlow'), function () { deleteFlow(f.id); }]]); });
           tabs.appendChild(b);
         });

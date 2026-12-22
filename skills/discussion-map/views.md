@@ -128,8 +128,8 @@
 - 畫 flow／arch 的節點與邊（async 虛線）、roadmap 時間軸與 today 線、ERD 表與關聯
 - `trace.html` 讀 `entities.json`、`links.json`、`lint` 顯示需求覆蓋與待決 decision
 - 用 SSE（`entities`、`links`、`view:<name>`）即時更新
-- flow／arch viewer 以**右鍵選單**編輯：節點右鍵 → 改名（有 entity 時改 `entities.json` 的共用 label）／連線到其他節點／更改節點類型（flow：start/end/process/decision；arch：service/datastore/queue/external/actor）／刪除節點（含相關邊，選取節點後也可按 Delete/Backspace）；連線右鍵 → 刪除連線；畫布背景右鍵 → 新增節點（flow 另有刪除目前流程）；flow chip 右鍵 → 刪除該流程；arch 分組列右鍵 → 刪除分組；每次修改都 POST `/view`
-- mind map 節點右鍵選單的「流程圖…」會列出 anchor 在此節點與全部既有 flow，並提供「＋ 新增流程…／新 flow name」：選既有 flow 會把節點（同 id／entity）加入；新增會建立 anchor 指向該 mind node 的 flow。右鍵「加入架構圖」則以同 node id 加入 `arch.json`
+- flow／arch viewer 以**右鍵選單**編輯：節點右鍵 → 改名（有 entity 時改 `entities.json` 的共用 label）／連線到其他節點／更改節點類型（flow：start/end/process/decision；arch：service/datastore/queue/external/actor）／刪除節點（含相關邊，選取節點後也可按 Delete/Backspace）；連線右鍵 → 刪除連線；畫布背景右鍵 → 新增節點（flow 另有刪除目前流程）；flow chip 右鍵 → 刪除該流程；arch 分組列右鍵 → 刪除分組；topbar「自動排列」icon button → 依分層自動重排節點、寫回 layout 並自動縮放填滿畫布；每次修改都 POST `/view`
+- mind map 節點右鍵選單的「流程圖…」會列出 anchor 在此節點與全部既有 flow，並提供「＋ 新增流程…／新 flow name」：選既有 flow 會把節點（同 id／entity）加入並開啟 `/m/<slug>/flow.html?flow=<flowId>&focus=<nodeId>`；新增會建立 anchor 指向該 mind node 的 flow 後同樣開啟。節點選單會動態列出已連到的 `Flow › …`／`Arch › …` 連結（flow anchor/包含節點、arch 同 id 節點、或 `links.json` 中 `mind` 節點連到 flow/arch 的 link）。右鍵「架構圖…」列出 arch 節點：選既有節點會建立 `related` link（同 id 則直接開啟）並開 `/m/<slug>/arch.html?focus=<nodeId>`；「＋ 新增架構節點」以同 node id 加入 `arch.json` 後開啟。viewer 讀 `?flow=` 選 flow、`?focus=` 選取並置中該節點。地圖上有 flow/arch 連結的節點會顯示可點擊 badge（flow title 或「架構」），點擊直接開啟對應 view 並 focus 該節點。
 - flow viewer 有多個 flow 時顯示 flow chips；+ Node／+ Edge 只改目前選中的 flow
 
 需要更華麗的視圖時，可在主題資料夾放同名 HTML 覆寫（仍遵守 `live-sync.md`）。
