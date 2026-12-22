@@ -47,6 +47,7 @@
   - 記住 `selectedNodeId` / `selectedLabel`，下一次送訊息時附帶 `nodeId`/`label`。
 - **絕對不可以**在點選時 POST、寫 `events.log`、呼叫 `submitToClaude`、或做任何會通知 Claude session 的動作。
 - 點空白處可清除選取；重新載入頁面後選取為空（不持久化）。
+- **顯示子標按鈕**：topbar 放一個「顯示子標」按鈕，切換顯示節點 `note` 作為子標（節點標籤下方 12px 小字，最多 2 行截斷）；預設隱藏，狀態存 `localStorage['discussion-map:<slug>:subs']`；切換後重算連線位置（`renderLinks()`）。
 
 ## 6. 安全與相容
 
