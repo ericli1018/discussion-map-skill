@@ -113,6 +113,7 @@
 - `trace.html` 讀 `entities.json`、`links.json`、`lint` 顯示需求覆蓋與待決 decision
 - 用 SSE（`entities`、`links`、`view:<name>`）即時更新
 - flow／arch viewer 提供簡易編輯：`+ Node`、`+ Edge` 按鈕（prompt 輸入後 POST `/view`，驗證失敗會 alert）
+- mind map 節點右鍵選單有「加入流程圖／加入架構圖」：以同 node id 加入對應 view（沒有 view 檔會自動建立），並更新 topbar 的視圖連結
 
 需要更華麗的視圖時，可在主題資料夾放同名 HTML 覆寫（仍遵守 `live-sync.md`）。
 
