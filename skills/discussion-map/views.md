@@ -112,6 +112,7 @@
 - 畫 flow／arch 的節點與邊（async 虛線）、roadmap 時間軸與 today 線、ERD 表與關聯
 - `trace.html` 讀 `entities.json`、`links.json`、`lint` 顯示需求覆蓋與待決 decision
 - 用 SSE（`entities`、`links`、`view:<name>`）即時更新
+- flow／arch viewer 提供簡易編輯：`+ Node`、`+ Edge` 按鈕（prompt 輸入後 POST `/view`，驗證失敗會 alert）
 
 需要更華麗的視圖時，可在主題資料夾放同名 HTML 覆寫（仍遵守 `live-sync.md`）。
 

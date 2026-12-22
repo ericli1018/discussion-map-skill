@@ -65,6 +65,7 @@
   <a id="nav-roadmap" href="/m/__SLUG__/roadmap.html">Roadmap</a>
   <a id="nav-erd" href="/m/__SLUG__/erd.html">ERD</a>
   <a id="nav-trace" href="/m/__SLUG__/trace.html">Traceability</a>
+  <span id="tools"></span>
   <span class="spacer"></span>
   <span id="status" class="muted"></span>
 </header>
@@ -73,6 +74,8 @@
 (function () {
   var SLUG = '__SLUG__';
   var VIEW = '__VIEW__';
+  var TOKEN = '__TOKEN__';
+  var currentDoc = null;
   var app = document.getElementById('app');
   var statusEl = document.getElementById('status');
   var navMap = { map:'nav-map', flow:'nav-flow', arch:'nav-arch', roadmap:'nav-roadmap', erd:'nav-erd', trace:'nav-trace' };
@@ -134,9 +137,35 @@
     wrap.appendChild(canvas); app.appendChild(wrap);
   }
 
+  function postView() {
+    return fetch('/m/' + SLUG + '/view?t=' + TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: VIEW, data: currentDoc }) })
+      .then(function (r) { return r.json(); }).then(function (res) { if (!res.ok) alert('Save failed: ' + res.error); else render(); });
+  }
+  function renderTools() {
+    if (VIEW !== 'flow' && VIEW !== 'arch') return;
+    var tools = document.getElementById('tools'); tools.textContent = '';
+    function btn(label, fn) { var b = el('button', '', label); b.addEventListener('click', fn); tools.appendChild(b); }
+    btn('+ Node', function () {
+      if (!currentDoc) return;
+      var label = window.prompt('Node label'); if (label === null || !label.trim()) return;
+      currentDoc.nodes = currentDoc.nodes || [];
+      currentDoc.nodes.push({ id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label: label.trim(), kind: VIEW === 'flow' ? 'process' : 'service' });
+      postView();
+    });
+    btn('+ Edge', function () {
+      if (!currentDoc || !currentDoc.nodes || currentDoc.nodes.length < 2) return;
+      var from = window.prompt('From node id', currentDoc.nodes[0].id); if (!from) return;
+      var to = window.prompt('To node id', currentDoc.nodes[1].id); if (!to) return;
+      var label = window.prompt('Edge label (optional)', '') || '';
+      currentDoc.edges = currentDoc.edges || [];
+      currentDoc.edges.push({ from: from.trim(), to: to.trim(), label: label });
+      postView();
+    });
+  }
   function renderFlow() {
     fetchJson('/m/' + SLUG + '/flow.json', null).then(function (doc) {
       if (!doc) { app.appendChild(el('div', 'empty', 'No flow.json yet. Ask Claude to create a flow view.')); return; }
+      currentDoc = doc;
       app.appendChild(el('h1', '', doc.title || 'Flowchart'));
       drawGraph(doc.nodes, doc.edges, function () { return ''; });
     });
@@ -144,6 +173,7 @@
   function renderArch() {
     fetchJson('/m/' + SLUG + '/arch.json', null).then(function (doc) {
       if (!doc) { app.appendChild(el('div', 'empty', 'No arch.json yet. Ask Claude to create an architecture view.')); return; }
+      currentDoc = doc;
       app.appendChild(el('h1', '', doc.title || 'Architecture'));
       var legend = el('div', 'legend'); ['sync', 'async', 'optional', 'hot'].forEach(function (s) { legend.appendChild(el('span', 'chip', s)); });
       app.appendChild(legend);
@@ -231,6 +261,7 @@
     });
   }
 
+  renderTools();
   function boot() { Promise.all([fetchJson('/m/' + SLUG + '/entities.json', { entities: {} }), fetchJson('/m/' + SLUG + '/links.json', { links: [] })]).then(function (res) { state.ents = entitiesMap(res[0]); state.links = (res[1] && res[1].links) || []; render(); }); }
   boot();
   if (VIEW !== 'trace') {

@@ -652,7 +652,7 @@ ${body}
         if (['flow', 'arch', 'roadmap', 'erd', 'trace'].includes(view)) {
           try {
             const tpl = fs.readFileSync(path.join(SERVER_FILE, '..', 'templates', 'viewer.html'), 'utf8')
-              .replace(/__SLUG__/g, slug).replace(/__VIEW__/g, view);
+              .replace(/__SLUG__/g, slug).replace(/__TOKEN__/g, topic(slug).token).replace(/__VIEW__/g, view);
             sendHtml(res, 200, tpl);
           } catch { sendText(res, 404, 'not found'); }
         } else {
