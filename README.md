@@ -10,6 +10,20 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 - **Clicking a node** instantly shows "正在討論：<label>" in the panel and attaches `nodeId`/`label` to the next message — but clicking **never** notifies or wakes the Claude session. Only Send / Submit does.
 - Reopen VSCode → server auto-wakes via an optional `folderOpen` task → bookmark `http://127.0.0.1:8788/` → say「繼續討論」to resume, read unread events, and take ownership.
 
+## Screenshots
+
+![Discussion map overview](screenshots/overview.png)
+
+*Light view with a selected node and the floating Discussion panel.*
+
+![Dark theme with sub-labels](screenshots/dark.png)
+
+*Dark theme with node sub-labels enabled.*
+
+![Context menu](screenshots/context-menu.png)
+
+*Right-click a node to change color, favorite, rename, or delete it.*
+
 ## Install
 
 ### As a Claude Code plugin (marketplace)
