@@ -1,0 +1,56 @@
+# live-sync.md — 產生主題 HTML 的硬性規格
+
+這個檔案是給「產生 `docs/discussions/<slug>/index.html` 的 agent」看的。所有項目都是硬性要求，不是建議。
+
+## 1. Submit URL 與 helper
+
+- 在 HTML 最前面（其他 script 之前）設定：
+  `window.__CLAUDE_SUBMIT_URL__ = 'http://127.0.0.1:<port>/m/<slug>/submit?t=<token>';`
+  （port、slug、token 由呼叫端提供；`<token>` 取自 `docs/discussions/<slug>/meta.json`）。
+- 把 `.claude/skills/discussion-map/submit.js` 的內容整個 inline 到 `<script>` 裡（保留註解）。
+- 對話面板的送出按鈕改 POST `http://127.0.0.1:<port>/m/<slug>/message?t=<token>`，body `{text, nodeId, label}`。
+
+## 2. 資料與 Submit
+
+- `data.json` 的 `tree`（`{id, label, note?, color?, favorite?, children?}`）是唯一內容來源。
+- Submit 呼叫：
+  ```js
+  submitToClaude({
+    skill: 'discussion-map',
+    kind: 'discussion-map-tree',
+    data: <tree>,
+    version: 1,
+  });
+  ```
+- 節點 `id` 唯一；不要提交不明欄位（`children` 每項同結構）。
+
+## 3. SSE
+
+- `const es = new EventSource('/m/<slug>/events');`
+- `event: update` → `JSON.parse(e.data)` 得到 `{title, updatedAt, tree}`：用新 `tree` 重繪地圖；**保留使用者已手動拖曳的座標**，新節點走預設 layout。
+- `event: chat` → `JSON.parse(e.data)` 得到 `{messages: [{id, role, text, nodeId?, label?, ts}]}`：更新對話面板。
+- 連線斷掉時 EventSource 會自動重連；`onerror` 可在標頭顯示連線狀態（文字，不用 innerHTML）。
+
+## 4. 浮動可拖拉對話面板
+
+- `position: fixed` 的浮動視窗（不是側欄），預設靠右下角，不遮住根節點。
+- 標題列是拖曳把手：用 pointer events（`pointerdown` + `setPointerCapture`，`pointermove`、`pointerup`），支援滑鼠與觸控；拖曳範圍限制在視窗內（不拖出畫面）。
+- 可收合／展開（按鈕），收合後只剩標頭／小條，不擋畫布操作。
+- 訊息列表：role `user` 與 `claude` 用不同樣式區分；文字一律 `textContent`；新訊息自動捲到底。
+- 有輸入框與送出按鈕；送出後清空輸入框；POST `/m/<slug>/message?t=<token>`，body `{text, nodeId, label}`（current selection 的 `nodeId`/`label`，沒有選取時為 `null`）。
+- 位置存 `localStorage['discussion-map:<slug>:panel']`，JSON `{x, y, collapsed}`；頁面載入時還原；localStorage 只當重載守衛，資料來源仍是 `chat.json`。
+
+## 5. 點選節點（只進對話面板，不通知 Claude）
+
+- 點一個節點時只更新前端狀態：
+  - 對話面板立即顯示「正在討論：<label>」chip（標題列或輸入框上方）。
+  - 記住 `selectedNodeId` / `selectedLabel`，下一次送訊息時附帶 `nodeId`/`label`。
+- **絕對不可以**在點選時 POST、寫 `events.log`、呼叫 `submitToClaude`、或做任何會通知 Claude session 的動作。
+- 點空白處可清除選取；重新載入頁面後選取為空（不持久化）。
+
+## 6. 安全與相容
+
+- 文字一律用 `textContent` + `createElement`；不要把變數拼進 `innerHTML`。
+- 不嵌任何憑證／密碼；頁面離線自包含（CSS、JS inline）。
+- HTML shell：`<!doctype html>`、`<html lang="zh-Hant">`、`<meta charset="utf-8">`、`<meta name="viewport" content="width=device-width, initial-scale=1">`、`<title>`；`<script>`、`<style>` 放在 head 基本標籤之後。
+- 編輯器外觀與互動（拖曳節點、新增節點、雙擊改名、縮放、右鍵動作）依 `html-skills:html-mind-map` 的規範；不要呼叫該 plugin 的 `html-skills-listen` 或使用它的 submit URL，Submit 一律走本檔第 1 節。

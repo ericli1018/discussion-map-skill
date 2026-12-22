@@ -1,0 +1,380 @@
+// Shared discussion-map server: serves topic mind maps, SSE updates, submit/message POSTs.
+// Usage: node server.mjs [--root <dir>] [--port <n>] [--ensure] [--stop]
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const ROOT_DEFAULT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..', 'docs/discussions');
+const PORT_DEFAULT = Number(process.env.DISCUSSION_MAP_PORT || 8788);
+const SUBMIT_LIMIT = 262144;
+const MESSAGE_LIMIT = 8192;
+
+function parseArgs(argv) {
+  const out = { root: ROOT_DEFAULT, port: PORT_DEFAULT, ensure: false, stop: false };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--root') out.root = path.resolve(argv[++i]);
+    else if (argv[i] === '--port') out.port = Number(argv[++i]);
+    else if (argv[i] === '--ensure') out.ensure = true;
+    else if (argv[i] === '--stop') out.stop = true;
+  }
+  return out;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const root = args.root;
+
+function topic(slug) {
+  if (!SLUG_RE.test(slug)) return null;
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(root, slug, 'meta.json'), 'utf8'));
+    if (!meta || meta.slug !== slug) return null;
+    if (typeof meta.token !== 'string' || !meta.token) return null;
+    if (typeof meta.title !== 'string') return null;
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+function linesOf(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim()).length;
+  } catch {
+    return 0;
+  }
+}
+
+function unreadCount(slug) {
+  let lastIndex = 0;
+  try {
+    lastIndex = Number(JSON.parse(fs.readFileSync(path.join(root, slug, 'state', 'cursor.json'), 'utf8')).lastIndex) || 0;
+  } catch { /* no cursor yet */ }
+  return Math.max(0, linesOf(path.join(root, slug, 'state', 'events.log')) - lastIndex);
+}
+
+function updatedAtOf(slug) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(root, slug, 'data.json'), 'utf8')).updatedAt || '';
+  } catch {
+    return '';
+  }
+}
+
+function listTopics() {
+  let entries = [];
+  try { entries = fs.readdirSync(root); } catch { return []; }
+  return entries.filter((slug) => SLUG_RE.test(slug) && topic(slug)).sort();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+function sendHtml(res, status, html) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(html);
+}
+
+function sendText(res, status, text) {
+  res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(text);
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    let tooLarge = false;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { tooLarge = true; chunks.length = 0; return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve({ tooLarge, text: Buffer.concat(chunks).toString('utf8') }));
+    req.on('error', reject);
+  });
+}
+
+function validTree(node) {
+  let count = 0;
+  function walk(n) {
+    if (!n || typeof n !== 'object' || Array.isArray(n)) return false;
+    if (typeof n.label !== 'string' || !n.label.trim()) return false;
+    count++;
+    if (count > 2000) return false;
+    if (n.children !== undefined) {
+      if (!Array.isArray(n.children)) return false;
+      for (const child of n.children) if (!walk(child)) return false;
+    }
+    return true;
+  }
+  return walk(node);
+}
+
+const clients = new Map(); // slug -> Set<res>
+
+function sseLine(res, event, dataObj) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(dataObj)}\n\n`);
+}
+
+function push(slug, event, dataObj) {
+  const set = clients.get(slug);
+  if (!set) return;
+  for (const res of set) {
+    try { sseLine(res, event, dataObj); } catch { set.delete(res); }
+  }
+}
+
+function readJsonFile(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+
+function readChatForWrite(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { messages: [] }; throw e; }
+  const chat = JSON.parse(text);
+  if (!chat || typeof chat !== 'object' || !Array.isArray(chat.messages)) throw new Error('bad chat');
+  return chat;
+}
+
+function appendEvent(slug, ev) {
+  const stateDir = path.join(root, slug, 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.appendFileSync(path.join(stateDir, 'events.log'), JSON.stringify(ev) + '\n');
+}
+
+function topicDir(slug) {
+  return path.join(root, slug);
+}
+
+function handleSse(req, res, slug, meta) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write('retry: 1000\n\n');
+  const data = readJsonFile(path.join(topicDir(slug), 'data.json'), null);
+  if (data) sseLine(res, 'update', data);
+  const chat = readJsonFile(path.join(topicDir(slug), 'chat.json'), { messages: [] });
+  sseLine(res, 'chat', chat);
+  if (!clients.has(slug)) clients.set(slug, new Set());
+  clients.get(slug).add(res);
+  const heartbeat = setInterval(() => res.write(': ping\n\n'), 15000);
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    clients.get(slug)?.delete(res);
+  });
+}
+
+async function handleSubmit(req, res, slug, meta, token) {
+  if (token !== meta.token) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
+  const body = await readBody(req, SUBMIT_LIMIT);
+  if (body.tooLarge) { sendJson(res, 413, { ok: false, error: 'too large' }); return; }
+  let parsed;
+  try { parsed = JSON.parse(body.text); } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return; }
+  if (!parsed || typeof parsed !== 'object' || !validTree(parsed.data)) {
+    sendJson(res, 400, { ok: false, error: 'invalid tree' });
+    return;
+  }
+  const tree = parsed.data;
+  let nodeCount = 0;
+  (function count(n) { nodeCount++; for (const c of n.children || []) count(c); })(tree);
+  const ts = new Date().toISOString();
+  const out = { title: meta.title, updatedAt: ts, tree };
+  fs.writeFileSync(path.join(topicDir(slug), 'data.json'), JSON.stringify(out, null, 2));
+  appendEvent(slug, { type: 'submit', slug, ts, nodeCount });
+  push(slug, 'update', out);
+  sendJson(res, 200, { ok: true });
+}
+
+async function handleMessage(req, res, slug, meta, token) {
+  if (token !== meta.token) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
+  const body = await readBody(req, MESSAGE_LIMIT);
+  if (body.tooLarge) { sendJson(res, 413, { ok: false, error: 'too large' }); return; }
+  let parsed;
+  try { parsed = JSON.parse(body.text); } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return; }
+  if (!parsed || typeof parsed !== 'object') { sendJson(res, 400, { ok: false, error: 'invalid message' }); return; }
+  if (typeof parsed.text !== 'string' || !parsed.text.trim()) { sendJson(res, 400, { ok: false, error: 'text required' }); return; }
+  if (parsed.nodeId !== undefined && typeof parsed.nodeId !== 'string') { sendJson(res, 400, { ok: false, error: 'nodeId must be string' }); return; }
+  if (parsed.label !== undefined && typeof parsed.label !== 'string') { sendJson(res, 400, { ok: false, error: 'label must be string' }); return; }
+
+  const text = parsed.text.trim();
+  const nodeId = parsed.nodeId ?? null;
+  const label = parsed.label ?? null;
+  const ts = new Date().toISOString();
+  const chatFile = path.join(topicDir(slug), 'chat.json');
+  let chat;
+  try { chat = readChatForWrite(chatFile); } catch { sendJson(res, 500, { ok: false, error: 'chat.json unreadable' }); return; }
+  chat.messages.push({ id: 'm' + (chat.messages.length + 1) + '-' + Date.now(), role: 'user', text, nodeId, label, ts });
+  fs.writeFileSync(chatFile, JSON.stringify(chat, null, 2));
+  appendEvent(slug, { type: 'message', slug, ts, nodeId, label, text });
+  push(slug, 'chat', chat);
+  sendJson(res, 200, { ok: true });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const pathname = url.pathname;
+
+  if (req.method === 'GET' && pathname === '/health') {
+    sendJson(res, 200, { name: 'discussion-map', pid: process.pid, port: server.address().port });
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/') {
+    const rows = listTopics().map((slug) => {
+      const meta = topic(slug);
+      const unread = unreadCount(slug);
+      return `<li><a href="/m/${slug}/">${escapeHtml(meta.title)}</a> <span class="slug">${slug}</span> <span class="updated">${escapeHtml(updatedAtOf(slug))}</span> <span class="unread-${unread}">${unread}</span></li>`;
+    }).join('\n');
+    sendHtml(res, 200, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>discussion-map</title></head><body><h1>discussion-map</h1><ul>${rows || '<li>No topics yet.</li>'}</ul></body></html>`);
+    return;
+  }
+
+  const pub = pathname.match(/^\/m\/([^/]+)\/(events|submit|message)$/);
+  if (pub) {
+    const slug = pub[1];
+    const action = pub[2];
+    if (!SLUG_RE.test(slug)) { sendText(res, 400, 'bad slug'); return; }
+    const meta = topic(slug);
+    if (!meta) { sendText(res, 404, 'not found'); return; }
+    if (action === 'events' && req.method === 'GET') { handleSse(req, res, slug, meta); return; }
+    if (action === 'submit' && req.method === 'POST') {
+      try { await handleSubmit(req, res, slug, meta, url.searchParams.get('t')); } catch (e) { sendJson(res, 500, { ok: false, error: e.message }); }
+      return;
+    }
+    if (action === 'message' && req.method === 'POST') {
+      try { await handleMessage(req, res, slug, meta, url.searchParams.get('t')); } catch (e) { sendJson(res, 500, { ok: false, error: e.message }); }
+      return;
+    }
+    sendText(res, 404, 'not found');
+    return;
+  }
+
+  const m = pathname.match(/^\/m\/([^/]+)\/(?:(index\.html|data\.json|chat\.json))?$/);
+  if (req.method === 'GET' && m) {
+    const slug = m[1];
+    const file = m[2] || 'index.html';
+    if (!SLUG_RE.test(slug)) { sendText(res, 400, 'bad slug'); return; }
+    if (!topic(slug)) { sendText(res, 404, 'not found'); return; }
+    const dir = path.join(root, slug);
+    if (file === 'chat.json') {
+      try {
+        const text = fs.readFileSync(path.join(dir, 'chat.json'), 'utf8');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(text);
+      } catch {
+        sendJson(res, 200, { messages: [] });
+      }
+      return;
+    }
+    if (file === 'data.json') {
+      try {
+        const text = fs.readFileSync(path.join(dir, 'data.json'), 'utf8');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(text);
+      } catch {
+        sendText(res, 404, 'not found');
+      }
+      return;
+    }
+    try {
+      sendHtml(res, 200, fs.readFileSync(path.join(dir, 'index.html'), 'utf8'));
+    } catch {
+      sendText(res, 404, 'not found');
+    }
+    return;
+  }
+
+  sendText(res, 404, 'not found');
+});
+
+const SERVER_FILE = fileURLToPath(import.meta.url);
+
+async function healthy(port) {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(500) });
+    if (!r.ok) return null;
+    const h = await r.json();
+    return h && h.name === 'discussion-map' ? h : null;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureServer() {
+  if (await healthy(args.port)) {
+    console.log(`URL_BASE=http://127.0.0.1:${args.port}`);
+    return;
+  }
+  spawn(process.execPath, [SERVER_FILE, '--root', args.root, '--port', String(args.port)], { detached: true, stdio: 'ignore' }).unref();
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (await healthy(args.port)) {
+      console.log(`URL_BASE=http://127.0.0.1:${args.port}`);
+      return;
+    }
+  }
+  console.error('ERROR=failed-to-start');
+  process.exit(1);
+}
+
+async function stopServer() {
+  const stateFile = path.join(root, '.state', 'server.json');
+  let state;
+  try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { console.log('STATUS=INACTIVE'); return; }
+  const h = await healthy(state.port);
+  if (!h || h.pid !== state.pid) { fs.rmSync(stateFile, { force: true }); console.log('STATUS=INACTIVE'); return; }
+  try {
+    process.kill(state.pid, 'SIGTERM');
+    fs.rmSync(stateFile, { force: true });
+    console.log('STATUS=STOPPED');
+  } catch (e) {
+    if (e.code === 'ESRCH') { fs.rmSync(stateFile, { force: true }); console.log('STATUS=INACTIVE'); }
+    else throw e;
+  }
+}
+
+if (args.ensure || args.stop) {
+  if (args.ensure) await ensureServer();
+  else await stopServer();
+  process.exit(0);
+}
+
+const mtimes = new Map(); // slug -> { data, chat }
+setInterval(() => {
+  for (const slug of listTopics()) {
+    const dir = topicDir(slug);
+    for (const [kind, file, event] of [['data', 'data.json', 'update'], ['chat', 'chat.json', 'chat']]) {
+      let mt = 0;
+      try { mt = fs.statSync(path.join(dir, file)).mtimeMs; } catch { mt = 0; }
+      const rec = mtimes.get(slug) || {};
+      if (!mtimes.has(slug)) mtimes.set(slug, rec);
+      if (!(kind in rec)) { rec[kind] = mt; continue; }
+      if (mt !== rec[kind]) {
+        const obj = readJsonFile(path.join(dir, file), null);
+        if (!obj) continue;
+        rec[kind] = mt;
+        push(slug, event, obj);
+      }
+    }
+  }
+}, 400);
+
+server.listen(args.port, '127.0.0.1', () => {
+  const port = server.address().port;
+  fs.mkdirSync(path.join(root, '.state'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.state', 'server.json'), JSON.stringify({ port, pid: process.pid }));
+  console.log(`URL_BASE=http://127.0.0.1:${port}`);
+});
