@@ -87,15 +87,20 @@
   function nodeCard(n, ents) { var r = resolve(n, ents); var d = el('div', 'vnode' + (n.kind ? ' ' + n.kind : '')); d.appendChild(el('span', '', r.label)); if (r.note) d.appendChild(el('span', 'sub', r.note)); return d; }
 
   var state = { ents: {}, links: [] };
-  function render() {
+  var renderGen = 0;
+  var renderTimer = null;
+  function render() { clearTimeout(renderTimer); renderTimer = setTimeout(doRender, 30); }
+  function doRender() {
+    var gen = ++renderGen;
     app.textContent = '';
-    if (VIEW === 'flow') return renderFlow();
-    if (VIEW === 'arch') return renderArch();
-    if (VIEW === 'roadmap') return renderRoadmap();
-    if (VIEW === 'erd') return renderErd();
-    if (VIEW === 'trace') return renderTrace();
+    if (VIEW === 'flow') return renderFlow(gen);
+    if (VIEW === 'arch') return renderArch(gen);
+    if (VIEW === 'roadmap') return renderRoadmap(gen);
+    if (VIEW === 'erd') return renderErd(gen);
+    if (VIEW === 'trace') return renderTrace(gen);
     app.appendChild(el('div', 'empty', 'Unknown view'));
   }
+  function stale(gen) { return gen !== renderGen; }
 
   function layoutNodes(nodes, edges) {
     var incoming = {}; nodes.forEach(function (n) { incoming[n.id] = 0; });
@@ -162,16 +167,20 @@
       postView();
     });
   }
-  function renderFlow() {
+  function renderFlow(gen) {
     fetchJson('/m/' + SLUG + '/flow.json', null).then(function (doc) {
+      if (stale(gen)) return;
+      app.textContent = '';
       if (!doc) { app.appendChild(el('div', 'empty', 'No flow.json yet. Ask Claude to create a flow view.')); return; }
       currentDoc = doc;
       app.appendChild(el('h1', '', doc.title || 'Flowchart'));
       drawGraph(doc.nodes, doc.edges, function () { return ''; });
     });
   }
-  function renderArch() {
+  function renderArch(gen) {
     fetchJson('/m/' + SLUG + '/arch.json', null).then(function (doc) {
+      if (stale(gen)) return;
+      app.textContent = '';
       if (!doc) { app.appendChild(el('div', 'empty', 'No arch.json yet. Ask Claude to create an architecture view.')); return; }
       currentDoc = doc;
       app.appendChild(el('h1', '', doc.title || 'Architecture'));
@@ -184,8 +193,10 @@
       }
     });
   }
-  function renderRoadmap() {
+  function renderRoadmap(gen) {
     fetchJson('/m/' + SLUG + '/roadmap.json', null).then(function (doc) {
+      if (stale(gen)) return;
+      app.textContent = '';
       if (!doc) { app.appendChild(el('div', 'empty', 'No roadmap.json yet. Ask Claude to create a roadmap view.')); return; }
       app.appendChild(el('h1', '', 'Roadmap'));
       var items = doc.items || []; var milestones = doc.milestones || [];
@@ -217,8 +228,10 @@
       list.appendChild(table); app.appendChild(list);
     });
   }
-  function renderErd() {
+  function renderErd(gen) {
     fetchJson('/m/' + SLUG + '/erd.json', null).then(function (doc) {
+      if (stale(gen)) return;
+      app.textContent = '';
       if (!doc) { app.appendChild(el('div', 'empty', 'No erd.json yet. Ask Claude to create an ERD view.')); return; }
       app.appendChild(el('h1', '', doc.title || 'ERD'));
       var tables = doc.tables || []; var cols = el('div', 'cols');
@@ -234,8 +247,10 @@
       }
     });
   }
-  function renderTrace() {
+  function renderTrace(gen) {
     Promise.all([fetchJson('/m/' + SLUG + '/entities.json', { entities: {} }), fetchJson('/m/' + SLUG + '/links.json', { links: [] }), fetchJson('/m/' + SLUG + '/lint', null)]).then(function (res) {
+      if (stale(gen)) return;
+      app.textContent = '';
       var ents = entitiesMap(res[0]); var links = (res[1] && res[1].links) || []; var lint = res[2];
       state.ents = ents; state.links = links;
       app.appendChild(el('h1', '', 'Traceability'));
