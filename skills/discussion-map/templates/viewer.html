@@ -70,6 +70,28 @@
   .issue.error { border-left:3px solid var(--red); }
   .issue.warning { border-left:3px solid var(--amber); }
   .issue.info { border-left:3px solid var(--blue); }
+  .panel { position:fixed; z-index:40; width:340px; max-width:calc(100vw - 16px); height:400px; max-height:calc(100vh - 60px); background:var(--surface); border:1px solid var(--border-strong); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.18); display:flex; flex-direction:column; overflow:hidden; }
+  .panel.collapsed { height:auto; max-height:none; }
+  .panel.collapsed .panel-body { display:none; }
+  .panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; background:var(--soft); border-bottom:1px solid var(--border-strong); cursor:move; touch-action:none; user-select:none; flex:none; }
+  .panel-head .panel-title { font-size:13px; font-weight:700; }
+  #collapse-btn { font:inherit; font-size:12px; padding:2px 8px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--ink); cursor:pointer; }
+  .panel-body { flex:1; display:flex; flex-direction:column; min-height:0; }
+  .sel-chip { flex:none; padding:6px 10px; font-size:12px; background:var(--chip-bg); color:var(--chip-ink); border-bottom:1px solid var(--chip-border); }
+  .messages { flex:1; overflow-y:auto; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+  .msg { max-width:92%; padding:6px 9px; border-radius:9px; font-size:13px; line-height:1.4; word-break:break-word; }
+  .msg.user { align-self:flex-end; background:var(--chip-bg); border:1px solid var(--chip-border); }
+  .msg.claude { align-self:flex-start; background:var(--soft); border:1px solid var(--border); }
+  .msg-node { font-size:11px; color:var(--muted); margin-bottom:2px; }
+  .msg-ts { font-size:10px; color:var(--muted); margin-top:2px; text-align:right; }
+  .empty-chat { color:var(--muted); font-size:12px; text-align:center; margin-top:12px; }
+  .chat-form { flex:none; display:flex; gap:6px; padding:8px; border-top:1px solid var(--border); }
+  .chat-form textarea { flex:1; font:inherit; font-size:13px; resize:none; border:1px solid var(--border-strong); border-radius:8px; padding:6px 8px; min-height:40px; background:var(--card); color:var(--ink); }
+  .chat-form button { font:inherit; font-size:13px; padding:0 12px; border-radius:8px; border:none; background:var(--accent); color:#fff; cursor:pointer; }
+  .menu { position:fixed; z-index:60; min-width:170px; background:var(--surface); border:1px solid var(--border-strong); border-radius:9px; box-shadow:0 8px 20px rgba(0,0,0,.18); padding:6px; display:flex; flex-direction:column; gap:4px; }
+  .menu[hidden] { display:none; }
+  .menu button { font:inherit; font-size:13px; text-align:left; padding:5px 8px; border:1px solid transparent; background:transparent; border-radius:6px; cursor:pointer; color:var(--ink); }
+  .menu button:hover { background:var(--soft); }
 </style>
 </head>
 <body>
@@ -104,16 +126,31 @@
   <h2 id="help-title"></h2><ul id="help-list"></ul>
 </div>
 <main id="app"><div class="empty">Loading…</div></main>
+<section class="panel" id="chat" aria-label="Discussion">
+  <div class="panel-head" id="panel-head">
+    <span class="panel-title" id="panel-title">Discussion</span>
+    <button id="collapse-btn" type="button" aria-expanded="true">Collapse</button>
+  </div>
+  <div class="panel-body">
+    <div class="sel-chip" id="sel-chip" hidden><span id="sel-text"></span></div>
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <form class="chat-form" id="chat-form">
+      <textarea id="chat-input" rows="2"></textarea>
+      <button type="submit" id="chat-send">Send</button>
+    </form>
+  </div>
+</section>
+<div class="menu" id="ctx-menu" role="menu" hidden></div>
 <script>
 (function () {
   var SLUG = '__SLUG__';
   var VIEW = '__VIEW__';
   var TOKEN = '__TOKEN__';
   var I18N = {
-    en: { navMap:'Map', navFlow:'Flow', navArch:'Arch', navRoadmap:'Roadmap', navErd:'ERD', navTrace:'Traceability', backHome:'Back to topics', connecting:'Connecting…', connected:'Connected', reconnecting:'Reconnecting…', helpTitle:'How to use', help1:'Use the tabs to switch between the mind map and the independent views; changes update live over SSE.', help2:'Flow and Architecture views: select or click + Node / + Edge to add items; entities supply shared labels, notes and colors.', help3:'Traceability shows requirement coverage and open decisions from lint.', themeAuto:'Theme: Auto', themeLight:'Theme: Light', themeDark:'Theme: Dark', flowTitle:'Flowchart', archTitle:'Architecture', roadmapTitle:'Roadmap', erdTitle:'ERD', traceTitle:'Traceability', emptyFlow:'No flow.json yet. Ask Claude to create a flow view.', emptyArch:'No arch.json yet. Ask Claude to create an architecture view.', emptyRoadmap:'No roadmap.json yet. Ask Claude to create a roadmap view.', emptyErd:'No erd.json yet. Ask Claude to create an ERD view.', noNodes:'No nodes yet.', groups:'Groups', items:'Items', itemCol:'Item', startCol:'Start', endCol:'End', statusCol:'Status', relations:'Relations', requirements:'Requirements', noRequirements:'No requirement entities yet.', openDecisions:'Open decisions', noOpenDecisions:'No open decisions.', traceLine:'Requirements {a} / {b} · Open decisions {c} · Errors {d} · Warnings {e}', addNode:'+ Node', addEdge:'+ Edge', promptLabel:'Node label', promptFrom:'From node id', promptTo:'To node id', promptEdge:'Edge label (optional)', saveFailed:'Save failed: ', unknownView:'Unknown view', loading:'Loading…' },
-    'zh-TW': { navMap:'地圖', navFlow:'流程圖', navArch:'架構圖', navRoadmap:'路線圖', navErd:'ERD', navTrace:'追溯', backHome:'回首頁', connecting:'連線中…', connected:'已連線', reconnecting:'重連中…', helpTitle:'操作方法', help1:'用上方頁籤切換 mind map 與各獨立視圖；變更會透過 SSE 即時更新。', help2:'Flow／Architecture 視圖：點選或按 + Node／+ Edge 新增；entity 提供共用的 label／note／color。', help3:'Traceability 顯示 lint 的需求覆蓋與待決事項。', themeAuto:'主題：自動', themeLight:'主題：日間', themeDark:'主題：夜間', flowTitle:'流程圖', archTitle:'架構圖', roadmapTitle:'路線圖', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'還沒有 flow.json。請 Claude 建立流程圖視圖。', emptyArch:'還沒有 arch.json。請 Claude 建立架構圖視圖。', emptyRoadmap:'還沒有 roadmap.json。請 Claude 建立路線圖視圖。', emptyErd:'還沒有 erd.json。請 Claude 建立 ERD 視圖。', noNodes:'還沒有節點。', groups:'分組', items:'項目', itemCol:'項目', startCol:'開始', endCol:'結束', statusCol:'狀態', relations:'關聯', requirements:'需求', noRequirements:'還沒有 requirement entity。', openDecisions:'待決事項', noOpenDecisions:'沒有待決事項。', traceLine:'需求 {a} / {b} · 待決 {c} · 錯誤 {d} · 警告 {e}', addNode:'＋ 節點', addEdge:'＋ 連線', promptLabel:'節點名稱', promptFrom:'來源節點 id', promptTo:'目標節點 id', promptEdge:'連線標籤（選填）', saveFailed:'儲存失敗：', unknownView:'未知視圖', loading:'載入中…' },
-    'zh-CN': { navMap:'地图', navFlow:'流程图', navArch:'架构图', navRoadmap:'路线图', navErd:'ERD', navTrace:'追溯', backHome:'回首页', connecting:'连接中…', connected:'已连接', reconnecting:'重连中…', helpTitle:'操作方法', help1:'用上方标签切换 mind map 与各独立视图；变更会通过 SSE 实时更新。', help2:'Flow／Architecture 视图：选择或按 + Node／+ Edge 新增；entity 提供共用的 label／note／color。', help3:'Traceability 显示 lint 的需求覆盖与待决事项。', themeAuto:'主题：自动', themeLight:'主题：日间', themeDark:'主题：夜间', flowTitle:'流程图', archTitle:'架构图', roadmapTitle:'路线图', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'还没有 flow.json。请 Claude 创建流程图视图。', emptyArch:'还没有 arch.json。请 Claude 创建架构图视图。', emptyRoadmap:'还没有 roadmap.json。请 Claude 创建路线图视图。', emptyErd:'还没有 erd.json。请 Claude 创建 ERD 视图。', noNodes:'还没有节点。', groups:'分组', items:'项目', itemCol:'项目', startCol:'开始', endCol:'结束', statusCol:'状态', relations:'关联', requirements:'需求', noRequirements:'还没有 requirement entity。', openDecisions:'待决事项', noOpenDecisions:'没有待决事项。', traceLine:'需求 {a} / {b} · 待决 {c} · 错误 {d} · 警告 {e}', addNode:'＋ 节点', addEdge:'＋ 连线', promptLabel:'节点名称', promptFrom:'来源节点 id', promptTo:'目标节点 id', promptEdge:'连线标签（选填）', saveFailed:'保存失败：', unknownView:'未知视图', loading:'加载中…' },
-    ja: { navMap:'マップ', navFlow:'フロー', navArch:'アーキ', navRoadmap:'ロードマップ', navErd:'ERD', navTrace:'トレース', backHome:'トピック一覧へ', connecting:'接続中…', connected:'接続済み', reconnecting:'再接続中…', helpTitle:'操作方法', help1:'上のタブでマインドマップと各ビューを切り替えます。変更は SSE で即時反映されます。', help2:'Flow／Architecture ビュー：選択するか + Node／+ Edge で追加。entity の label／note／color を共有します。', help3:'Traceability は lint の要件カバレッジと未決事項を表示します。', themeAuto:'テーマ：自動', themeLight:'テーマ：ライト', themeDark:'テーマ：ダーク', flowTitle:'フローチャート', archTitle:'アーキテクチャ', roadmapTitle:'ロードマップ', erdTitle:'ERD', traceTitle:'トレーサビリティ', emptyFlow:'flow.json はまだありません。Claude にフロービューを作成させてください。', emptyArch:'arch.json はまだありません。Claude にアーキテクチャビューを作成させてください。', emptyRoadmap:'roadmap.json はまだありません。Claude にロードマップビューを作成させてください。', emptyErd:'erd.json はまだありません。Claude に ERD ビューを作成させてください。', noNodes:'ノードはまだありません。', groups:'グループ', items:'項目', itemCol:'項目', startCol:'開始', endCol:'終了', statusCol:'状態', relations:'関連', requirements:'要件', noRequirements:'要件エンティティはまだありません。', openDecisions:'未決事項', noOpenDecisions:'未決事項はありません。', traceLine:'要件 {a} / {b} · 未決 {c} · エラー {d} · 警告 {e}', addNode:'＋ ノード', addEdge:'＋ エッジ', promptLabel:'ノード名', promptFrom:'元ノード id', promptTo:'先ノード id', promptEdge:'エッジラベル（任意）', saveFailed:'保存失敗：', unknownView:'不明なビュー', loading:'読み込み中…' }
+    en: { navMap:'Map', navFlow:'Flow', navArch:'Arch', navRoadmap:'Roadmap', navErd:'ERD', navTrace:'Traceability', backHome:'Back to topics', connecting:'Connecting…', connected:'Connected', reconnecting:'Reconnecting…', helpTitle:'How to use', help1:'Use the tabs to switch between the mind map and the independent views; changes update live over SSE.', help2:'Flow and Architecture views: select or click + Node / + Edge to add items; entities supply shared labels, notes and colors.', help3:'Traceability shows requirement coverage and open decisions from lint.', themeAuto:'Theme: Auto', themeLight:'Theme: Light', themeDark:'Theme: Dark', flowTitle:'Flowchart', archTitle:'Architecture', roadmapTitle:'Roadmap', erdTitle:'ERD', traceTitle:'Traceability', emptyFlow:'No flow.json yet. Ask Claude to create a flow view.', emptyArch:'No arch.json yet. Ask Claude to create an architecture view.', emptyRoadmap:'No roadmap.json yet. Ask Claude to create a roadmap view.', emptyErd:'No erd.json yet. Ask Claude to create an ERD view.', noNodes:'No nodes yet.', groups:'Groups', items:'Items', itemCol:'Item', startCol:'Start', endCol:'End', statusCol:'Status', relations:'Relations', requirements:'Requirements', noRequirements:'No requirement entities yet.', openDecisions:'Open decisions', noOpenDecisions:'No open decisions.', traceLine:'Requirements {a} / {b} · Open decisions {c} · Errors {d} · Warnings {e}', addNode:'+ Node', addEdge:'+ Edge', promptLabel:'Node label', promptFrom:'From node id', promptTo:'To node id', promptEdge:'Edge label (optional)', saveFailed:'Save failed: ', unknownView:'Unknown view', loading:'Loading…', chatTitle:'Discussion', collapseChat:'Collapse', expandChat:'Expand', send:'Send', inputPlaceholder:'Type a message… (Ctrl+Enter to send)', inputPlaceholderNoSelection:'Ask anything directly, or click a node to add its context… (Ctrl+Enter to send)', chatEmpty:'No messages yet. Ask anything directly, or click a node first so Claude sees what you are discussing.', discussingChip:'Discussing「{label}」. Type a message for Claude to see what you are discussing.', discussing:'Discussing: ', nodeLabelPrefix:'Node: ', ctxRename:'Rename', ctxConnect:'Connect to…', ctxKind:'Change kind', ctxDelete:'Delete node', ctxAddNode:'Add node…', ctxEdgeLabel:'Edge label (optional)' },
+    'zh-TW': { navMap:'地圖', navFlow:'流程圖', navArch:'架構圖', navRoadmap:'路線圖', navErd:'ERD', navTrace:'追溯', backHome:'回首頁', connecting:'連線中…', connected:'已連線', reconnecting:'重連中…', helpTitle:'操作方法', help1:'用上方頁籤切換 mind map 與各獨立視圖；變更會透過 SSE 即時更新。', help2:'Flow／Architecture 視圖：點選或按 + Node／+ Edge 新增；entity 提供共用的 label／note／color。', help3:'Traceability 顯示 lint 的需求覆蓋與待決事項。', themeAuto:'主題：自動', themeLight:'主題：日間', themeDark:'主題：夜間', flowTitle:'流程圖', archTitle:'架構圖', roadmapTitle:'路線圖', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'還沒有 flow.json。請 Claude 建立流程圖視圖。', emptyArch:'還沒有 arch.json。請 Claude 建立架構圖視圖。', emptyRoadmap:'還沒有 roadmap.json。請 Claude 建立路線圖視圖。', emptyErd:'還沒有 erd.json。請 Claude 建立 ERD 視圖。', noNodes:'還沒有節點。', groups:'分組', items:'項目', itemCol:'項目', startCol:'開始', endCol:'結束', statusCol:'狀態', relations:'關聯', requirements:'需求', noRequirements:'還沒有 requirement entity。', openDecisions:'待決事項', noOpenDecisions:'沒有待決事項。', traceLine:'需求 {a} / {b} · 待決 {c} · 錯誤 {d} · 警告 {e}', addNode:'＋ 節點', addEdge:'＋ 連線', promptLabel:'節點名稱', promptFrom:'來源節點 id', promptTo:'目標節點 id', promptEdge:'連線標籤（選填）', saveFailed:'儲存失敗：', unknownView:'未知視圖', loading:'載入中…', chatTitle:'討論對話', collapseChat:'收合', expandChat:'展開', send:'送出', inputPlaceholder:'輸入訊息…（Ctrl+Enter 送出）', inputPlaceholderNoSelection:'可直接發問，或先點節點帶入上下文…（Ctrl+Enter 送出）', chatEmpty:'還沒有訊息。可以直接發問，或先點一個節點再送訊息，Claude 就會看到你在討論哪個項目。', discussingChip:'正在討論「{label}」。輸入訊息送給 Claude，他就會看到你在討論這個項目。', discussing:'正在討論：', nodeLabelPrefix:'節點：', ctxRename:'改名', ctxConnect:'連線到…', ctxKind:'更改類型', ctxDelete:'刪除節點', ctxAddNode:'新增節點…', ctxEdgeLabel:'連線標籤（選填）' },
+    'zh-CN': { navMap:'地图', navFlow:'流程图', navArch:'架构图', navRoadmap:'路线图', navErd:'ERD', navTrace:'追溯', backHome:'回首页', connecting:'连接中…', connected:'已连接', reconnecting:'重连中…', helpTitle:'操作方法', help1:'用上方标签切换 mind map 与各独立视图；变更会通过 SSE 实时更新。', help2:'Flow／Architecture 视图：选择或按 + Node／+ Edge 新增；entity 提供共用的 label／note／color。', help3:'Traceability 显示 lint 的需求覆盖与待决事项。', themeAuto:'主题：自动', themeLight:'主题：日间', themeDark:'主题：夜间', flowTitle:'流程图', archTitle:'架构图', roadmapTitle:'路线图', erdTitle:'ERD', traceTitle:'追溯', emptyFlow:'还没有 flow.json。请 Claude 创建流程图视图。', emptyArch:'还没有 arch.json。请 Claude 创建架构图视图。', emptyRoadmap:'还没有 roadmap.json。请 Claude 创建路线图视图。', emptyErd:'还没有 erd.json。请 Claude 创建 ERD 视图。', noNodes:'还没有节点。', groups:'分组', items:'项目', itemCol:'项目', startCol:'开始', endCol:'结束', statusCol:'状态', relations:'关联', requirements:'需求', noRequirements:'还没有 requirement entity。', openDecisions:'待决事项', noOpenDecisions:'没有待决事项。', traceLine:'需求 {a} / {b} · 待决 {c} · 错误 {d} · 警告 {e}', addNode:'＋ 节点', addEdge:'＋ 连线', promptLabel:'节点名称', promptFrom:'来源节点 id', promptTo:'目标节点 id', promptEdge:'连线标签（选填）', saveFailed:'保存失败：', unknownView:'未知视图', loading:'加载中…', chatTitle:'讨论对话', collapseChat:'收起', expandChat:'展开', send:'发送', inputPlaceholder:'输入消息…（Ctrl+Enter 发送）', inputPlaceholderNoSelection:'可直接发问，或先点节点带入上下文…（Ctrl+Enter 发送）', chatEmpty:'还没有消息。可以直接发问，或先点一个节点再发消息，Claude 就会看到你在讨论哪个项目。', discussingChip:'正在讨论「{label}」。输入消息发给 Claude，他就会看到你在讨论这个项目。', discussing:'正在讨论：', nodeLabelPrefix:'节点：', ctxRename:'改名', ctxConnect:'连线到…', ctxKind:'更改类型', ctxDelete:'删除节点', ctxAddNode:'新增节点…', ctxEdgeLabel:'连线标签（选填）' },
+    ja: { navMap:'マップ', navFlow:'フロー', navArch:'アーキ', navRoadmap:'ロードマップ', navErd:'ERD', navTrace:'トレース', backHome:'トピック一覧へ', connecting:'接続中…', connected:'接続済み', reconnecting:'再接続中…', helpTitle:'操作方法', help1:'上のタブでマインドマップと各ビューを切り替えます。変更は SSE で即時反映されます。', help2:'Flow／Architecture ビュー：選択するか + Node／+ Edge で追加。entity の label／note／color を共有します。', help3:'Traceability は lint の要件カバレッジと未決事項を表示します。', themeAuto:'テーマ：自動', themeLight:'テーマ：ライト', themeDark:'テーマ：ダーク', flowTitle:'フローチャート', archTitle:'アーキテクチャ', roadmapTitle:'ロードマップ', erdTitle:'ERD', traceTitle:'トレーサビリティ', emptyFlow:'flow.json はまだありません。Claude にフロービューを作成させてください。', emptyArch:'arch.json はまだありません。Claude にアーキテクチャビューを作成させてください。', emptyRoadmap:'roadmap.json はまだありません。Claude にロードマップビューを作成させてください。', emptyErd:'erd.json はまだありません。Claude に ERD ビューを作成させてください。', noNodes:'ノードはまだありません。', groups:'グループ', items:'項目', itemCol:'項目', startCol:'開始', endCol:'終了', statusCol:'状態', relations:'関連', requirements:'要件', noRequirements:'要件エンティティはまだありません。', openDecisions:'未決事項', noOpenDecisions:'未決事項はありません。', traceLine:'要件 {a} / {b} · 未決 {c} · エラー {d} · 警告 {e}', addNode:'＋ ノード', addEdge:'＋ エッジ', promptLabel:'ノード名', promptFrom:'元ノード id', promptTo:'先ノード id', promptEdge:'エッジラベル（任意）', saveFailed:'保存失敗：', unknownView:'不明なビュー', loading:'読み込み中…', chatTitle:'議論チャット', collapseChat:'折りたたむ', expandChat:'展開', send:'送信', inputPlaceholder:'メッセージを入力…（Ctrl+Enter で送信）', inputPlaceholderNoSelection:'そのまま質問できます。ノードをクリックすると文脈が付きます…（Ctrl+Enter で送信）', chatEmpty:'まだメッセージはありません。そのまま質問できます。ノードをクリックしてから送ると、Claude がどの項目について話しているか分かります。', discussingChip:'「{label}」を議論中。メッセージを送ると Claude がどの項目について話しているか分かります。', discussing:'議論中：', nodeLabelPrefix:'ノード：', ctxRename:'名前を変更', ctxConnect:'接続先…', ctxKind:'種類を変更', ctxDelete:'ノードを削除', ctxAddNode:'ノードを追加…', ctxEdgeLabel:'エッジラベル（任意）' }
   };
   function detectLocale() {
     var langs = [navigator.language || ''].concat(navigator.languages || []).map(function (s) { return String(s).toLowerCase(); });
@@ -143,9 +180,12 @@
   function fetchJson(url, fallback) { return fetch(url).then(function (r) { return r.ok ? r.json() : fallback; }).catch(function () { return fallback; }); }
   function entitiesMap(doc) { return (doc && doc.entities) ? doc.entities : {}; }
   function resolve(n, ents) { var e = n.entity && ents[n.entity]; return { label: e ? e.label : (n.label || n.id), note: (e && e.note) || n.note || '', type: (e && e.type) || n.kind || '', status: (e && e.status) || n.status || '' }; }
-  function nodeCard(n, ents) { var r = resolve(n, ents); var d = el('div', 'vnode' + (n.kind ? ' ' + n.kind : '')); d.appendChild(el('span', '', r.label)); if (r.note) d.appendChild(el('span', 'sub', r.note)); d.addEventListener('click', function () { selectedId = n.id; render(); }); return d; }
+  function nodeCard(n, ents) { var r = resolve(n, ents); var d = el('div', 'vnode' + (n.kind ? ' ' + n.kind : '')); d.appendChild(el('span', '', r.label)); if (r.note) d.appendChild(el('span', 'sub', r.note)); d.addEventListener('click', function () { selectedId = n.id; selectedLabel = r.label; updateChatState(); render(); });
+    d.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); openNodeMenu(n, e.clientX, e.clientY); });
+    return d; }
   var state = { ents: {}, links: [] };
   var selectedId = null;
+  var selectedLabel = null;
   var selectedFlowId = null;
   var currentDoc = null;
   function flowList(doc) {
@@ -239,6 +279,18 @@
       svg.appendChild(p);
       if (e.label) { var lab = el('div', 'edge-label', typeof e.label === 'string' ? e.label : ''); lab.style.left = mx + 'px'; lab.style.top = ((ay + by) / 2) + 'px'; canvas.appendChild(lab); }
     });
+    canvas.addEventListener('contextmenu', function (e) {
+      if (e.target !== canvas) return;
+      e.preventDefault();
+      if (VIEW !== 'flow' && VIEW !== 'arch') return;
+      showCtx(e.clientX, e.clientY, [[T('ctxAddNode'), function () {
+        var f = editTarget(); if (!f) return;
+        var label = window.prompt(T('promptLabel')); if (label === null || !label.trim()) return;
+        f.nodes = f.nodes || [];
+        f.nodes.push({ id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label: label.trim(), kind: VIEW === 'flow' ? 'process' : 'service' });
+        postView();
+      }]]);
+    });
     wrap.appendChild(canvas); app.appendChild(wrap);
   }
 
@@ -246,31 +298,67 @@
     return fetch('/m/' + SLUG + '/view?t=' + TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: VIEW, data: currentDoc }) })
       .then(function (r) { return r.json(); }).then(function (res) { if (!res.ok) alert(T('saveFailed') + res.error); else render(); });
   }
-  function renderTools() {
-    if (VIEW !== 'flow' && VIEW !== 'arch') return;
-    var tools = document.getElementById('tools'); tools.textContent = '';
-    function btn(label, fn) { var b = el('button', '', label); b.addEventListener('click', fn); tools.appendChild(b); }
-    btn(T('addNode'), function () {
-      if (!currentDoc) return;
-      var f = VIEW === 'flow' ? activeFlow() : currentDoc;
-      if (!f) return;
-      var label = window.prompt(T('promptLabel')); if (label === null || !label.trim()) return;
-      f.nodes = f.nodes || [];
-      f.nodes.push({ id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label: label.trim(), kind: VIEW === 'flow' ? 'process' : 'service' });
-      postView();
+  var ctxMenu = document.getElementById('ctx-menu');
+  function hideCtx() { ctxMenu.hidden = true; }
+  function showCtx(x, y, items) {
+    ctxMenu.textContent = '';
+    items.forEach(function (it) {
+      var b = el('button', '', it[0]);
+      b.addEventListener('click', function () { hideCtx(); it[1](); });
+      ctxMenu.appendChild(b);
     });
-    btn(T('addEdge'), function () {
-      if (!currentDoc) return;
-      var f = VIEW === 'flow' ? activeFlow() : currentDoc;
-      if (!f || !f.nodes || f.nodes.length < 1) return;
-      var from = window.prompt(T('promptFrom'), selectedId || f.nodes[0].id); if (!from) return;
-      var to = window.prompt(T('promptTo'), f.nodes[1] ? f.nodes[1].id : f.nodes[0].id); if (!to) return;
-      var label = window.prompt(T('promptEdge'), '') || '';
-      f.edges = f.edges || [];
-      f.edges.push({ from: from.trim(), to: to.trim(), label: label });
-      postView();
-    });
+    ctxMenu.hidden = false;
+    ctxMenu.style.left = Math.max(0, Math.min(x, window.innerWidth - 190)) + 'px';
+    ctxMenu.style.top = Math.max(0, Math.min(y, window.innerHeight - (items.length * 34 + 20))) + 'px';
   }
+  document.addEventListener('pointerdown', function (e) { if (!ctxMenu.hidden && !ctxMenu.contains(e.target)) hideCtx(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hideCtx(); helpPop.hidden = true; } });
+  var NODE_KINDS = {
+    flow: ['start', 'end', 'process', 'decision'],
+    arch: ['service', 'datastore', 'queue', 'external', 'actor'],
+  };
+  function editTarget() { return VIEW === 'flow' ? activeFlow() : currentDoc; }
+  function openNodeMenu(n, x, y) {
+    if (VIEW !== 'flow' && VIEW !== 'arch') return;
+    var items = [];
+    items.push([T('ctxRename'), function () {
+      var label = window.prompt(T('promptLabel'), n.label || '');
+      if (label === null || !label.trim()) return;
+      if (n.entity) {
+        fetch('/m/' + SLUG + '/entity?t=' + TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: n.entity, label: label.trim() }) })
+          .then(function (r) { return r.json(); }).then(function (res) { if (!res.ok) alert(T('saveFailed') + res.error); else render(); });
+      } else { n.label = label.trim(); postView(); }
+    }]);
+    items.push([T('ctxConnect'), function () {
+      var f = editTarget(); if (!f) return;
+      var others = (f.nodes || []).filter(function (o) { return o.id !== n.id; });
+      if (!others.length) { alert(T('ctxConnect') + ' — ' + T('noNodes')); return; }
+      var endAt = { x: x, y: y };
+      showCtx(endAt.x, endAt.y, others.map(function (o) {
+        var lbl = resolve(o, state.ents).label;
+        return [lbl, function () {
+          var edgeLabel = window.prompt(T('ctxEdgeLabel'), '') || '';
+          f.edges = f.edges || [];
+          f.edges.push({ from: n.id, to: o.id, label: edgeLabel });
+          postView();
+        }];
+      }));
+    }]);
+    items.push([T('ctxKind'), function () {
+      var kinds = NODE_KINDS[VIEW] || [];
+      showCtx(x, y, kinds.map(function (k) {
+        return [k, function () { n.kind = k; postView(); }];
+      }));
+    }]);
+    items.push([T('ctxDelete'), function () {
+      var f = editTarget(); if (!f) return;
+      f.nodes = (f.nodes || []).filter(function (o) { return o.id !== n.id; });
+      f.edges = (f.edges || []).filter(function (e) { return e.from !== n.id && e.to !== n.id; });
+      postView();
+    }]);
+    showCtx(x, y, items);
+  }
+  function renderTools() { /* editing is done through right-click context menus */ }
 
   function renderFlow(gen) {
     fetchJson('/m/' + SLUG + '/flow.json', null).then(function (doc) {
@@ -407,11 +495,71 @@
     return el('div', 'muted', t.replace('{a}', s.requirementsCovered || 0).replace('{b}', s.requirementsTotal || 0).replace('{c}', s.openDecisions || 0).replace('{d}', s.errors || 0).replace('{e}', s.warnings || 0));
   }
 
+  // ---- chat panel ----
+  var chatPanel = document.getElementById('chat'), panelHead = document.getElementById('panel-head'), collapseBtn = document.getElementById('collapse-btn');
+  var messagesEl = document.getElementById('messages'), chatForm = document.getElementById('chat-form'), chatInput = document.getElementById('chat-input');
+  var selChip = document.getElementById('sel-chip'), selText = document.getElementById('sel-text'), chatSend = document.getElementById('chat-send');
+  var lastChat = { messages: [] };
+  document.getElementById('panel-title').textContent = T('chatTitle'); chatPanel.setAttribute('aria-label', T('chatTitle'));
+  chatSend.textContent = T('send'); chatInput.setAttribute('aria-label', T('inputPlaceholder'));
+  var PANEL_KEY = 'discussion-map:' + SLUG + ':panel';
+  var panelState = { x: null, y: null, collapsed: false };
+  try { var sp = JSON.parse(localStorage.getItem(PANEL_KEY) || '{}'); if (typeof sp.x === 'number' && typeof sp.y === 'number') { panelState.x = sp.x; panelState.y = sp.y; } if (sp.collapsed === true) panelState.collapsed = true; } catch (e) {}
+  function savePanel() { try { localStorage.setItem(PANEL_KEY, JSON.stringify(panelState)); } catch (e) {} }
+  function clampPanel() {
+    var w = chatPanel.offsetWidth, h = panelState.collapsed ? Math.min(chatPanel.offsetHeight, 60) : chatPanel.offsetHeight;
+    if (panelState.x === null || panelState.y === null) { panelState.x = Math.max(0, window.innerWidth - w - 16); panelState.y = Math.max(0, window.innerHeight - h - 16); }
+    panelState.x = Math.max(0, Math.min(panelState.x, Math.max(0, window.innerWidth - w)));
+    panelState.y = Math.max(0, Math.min(panelState.y, Math.max(0, window.innerHeight - Math.min(h, 60))));
+    chatPanel.style.left = panelState.x + 'px'; chatPanel.style.top = panelState.y + 'px';
+  }
+  function setCollapsed(c) { panelState.collapsed = c; chatPanel.classList.toggle('collapsed', c); collapseBtn.textContent = T(c ? 'expandChat' : 'collapseChat'); collapseBtn.setAttribute('aria-expanded', String(!c)); clampPanel(); savePanel(); }
+  if (panelState.collapsed) setCollapsed(true); else clampPanel();
+  panelHead.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
+    e.preventDefault(); panelHead.setPointerCapture(e.pointerId);
+    var offX = e.clientX - panelState.x, offY = e.clientY - panelState.y;
+    function move(ev) { panelState.x = ev.clientX - offX; panelState.y = ev.clientY - offY; clampPanel(); }
+    function up() { panelHead.removeEventListener('pointermove', move); panelHead.removeEventListener('pointerup', up); panelHead.removeEventListener('pointercancel', up); savePanel(); }
+    panelHead.addEventListener('pointermove', move); panelHead.addEventListener('pointerup', up); panelHead.addEventListener('pointercancel', up);
+  });
+  collapseBtn.addEventListener('click', function (e) { e.stopPropagation(); setCollapsed(!panelState.collapsed); });
+  window.addEventListener('resize', clampPanel);
+  function updateChatState() {
+    selChip.hidden = !selectedId;
+    selText.textContent = selectedId ? T('discussing') + selectedLabel : '';
+    chatInput.placeholder = T(selectedId ? 'inputPlaceholder' : 'inputPlaceholderNoSelection');
+    chatInput.setAttribute('aria-label', T('inputPlaceholder'));
+    if (!lastChat.messages || !lastChat.messages.length) renderChat(lastChat);
+  }
+  function renderChat(data) {
+    lastChat = data || { messages: [] };
+    var msgs = Array.isArray(lastChat.messages) ? lastChat.messages : [];
+    messagesEl.textContent = '';
+    if (!msgs.length) { var e = el('div', 'empty-chat', selectedId ? T('discussingChip').replace('{label}', selectedLabel) : T('chatEmpty')); messagesEl.appendChild(e); return; }
+    msgs.forEach(function (m) {
+      var d = el('div', 'msg ' + (m.role === 'claude' ? 'claude' : 'user'));
+      if (m.label) d.appendChild(el('div', 'msg-node', T('nodeLabelPrefix') + m.label));
+      d.appendChild(el('div', 'msg-text', String(m.text || '')));
+      if (m.ts) { var dt = new Date(m.ts); if (!isNaN(dt.getTime())) d.appendChild(el('div', 'msg-ts', dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))); }
+      messagesEl.appendChild(d);
+    });
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+  chatForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = chatInput.value.trim(); if (!text) return;
+    fetch('/m/' + SLUG + '/message?t=' + TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, nodeId: selectedId, label: selectedLabel }) })
+      .then(function (r) { if (r.ok) chatInput.value = ''; }).catch(function () {});
+  });
+  chatInput.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); chatForm.requestSubmit(); } });
+  updateChatState();
+
   renderTools();
   statusEl.textContent = T('connecting');
   function boot() {
-    Promise.all([fetchJson('/m/' + SLUG + '/entities.json', { entities: {} }), fetchJson('/m/' + SLUG + '/links.json', { links: [] })])
-      .then(function (res) { state.ents = entitiesMap(res[0]); state.links = (res[1] && res[1].links) || []; render(); });
+    Promise.all([fetchJson('/m/' + SLUG + '/entities.json', { entities: {} }), fetchJson('/m/' + SLUG + '/links.json', { links: [] }), fetchJson('/m/' + SLUG + '/chat.json', { messages: [] })])
+      .then(function (res) { state.ents = entitiesMap(res[0]); state.links = (res[1] && res[1].links) || []; renderChat(res[2]); render(); });
   }
   boot();
   var es = new EventSource('/m/' + SLUG + '/events');
@@ -420,6 +568,7 @@
   es.addEventListener('entities', function (e) { try { state.ents = entitiesMap(JSON.parse(e.data)); render(); } catch (err) {} });
   es.addEventListener('links', function (e) { try { state.links = (JSON.parse(e.data).links) || []; render(); } catch (err) {} });
   es.addEventListener('view:' + VIEW, function () { render(); });
+  es.addEventListener('chat', function (e) { try { renderChat(JSON.parse(e.data)); } catch (err) {} });
 })();
 </script>
 </body>
