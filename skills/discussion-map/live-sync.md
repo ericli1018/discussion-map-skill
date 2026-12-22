@@ -49,7 +49,7 @@
 - 點空白處可清除選取；重新載入頁面後選取為空（不持久化）。
 - **未選取節點也可送出**：送出按鈕不 disabled；未選取節點時輸入框 placeholder 提示可「直接發問，或先點節點帶入上下文」（localized）；選取後切回一般 placeholder。
 - **空聊天提示**：沒有訊息時顯示引導文字；有選取節點時改成「正在討論「<label>」。輸入訊息送給 Claude…」，清除選取時恢復一般提示——文字只在前端切換，不寫事件。
-- **操作方法說明**：topbar 不放常駐說明文字；放一個問號 icon button，點擊切換顯示／隱藏操作方法 popover（列表列出平移縮放、改名、右鍵選單、鍵盤快速鍵、點選節點不通知、面板操作、Submit；全部 localized）；點外面或 Escape 關閉；popover 用 `hidden` 且 CSS 要確保 `[hidden] { display:none }`。
+- **操作方法說明**：topbar 不放常駐說明文字；放一個問號 icon button，點擊切換顯示／隱藏操作方法 popover（列表列出平移縮放、改名、右鍵選單、鍵盤快速鍵、點選節點不通知、面板操作、Submit；全部 localized）；點外面或 Escape 關閉；popover 用 `hidden` 且 CSS 要確保 `[hidden] { display:none }`；popover 底部放版權宣告（`discussion-map skill · MIT License · © 2026 ericli1018 · Editor patterns adapted from agent-html-skills (MIT, © 2026 f-labs-io)`，localized）。
 - **主題切換（日／夜／自動）**：topbar 放**一個** icon button 循環切換 `auto → light → dark`，同一個按鈕依模式顯示不同 icon（半圓／太陽／月亮，用 CSS 依 `html[data-theme-mode]` 切換）；`auto` 跟隨 `prefers-color-scheme`（監聽 `change` 事件）；狀態存 `localStorage['discussion-map:<slug>:theme']`；預設 `auto`；`aria-label`/`title` localized。深色配色用 CSS variables 覆寫（`html[data-theme="dark"] { ... }`），不是只換背景。
 - **顯示子標按鈕**：topbar 放一個 icon button（只有 SVG icon，localized `aria-label`/`title`，`aria-pressed` 表示開關狀態），切換顯示節點 `note` 作為子標（節點標籤下方 12px 小字，最多 2 行截斷）；預設隱藏，狀態存 `localStorage['discussion-map:<slug>:subs']`；切換後重算連線位置（`renderLinks()`）。
 - **重置版面按鈕**：topbar 的「重置版面」也做成 icon button（只有 SVG icon + localized `aria-label`/`title`），不顯示文字。
