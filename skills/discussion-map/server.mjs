@@ -331,7 +331,7 @@ ${body}
     }
     var emptyEl = document.querySelector('.empty');
     if (emptyEl) emptyEl.textContent = T('empty');
-    var THEME_KEY = 'discussion-map:home:theme';
+    var THEME_KEY = 'discussion-map:theme';
     var THEME_MODES = ['auto', 'light', 'dark'];
     var themeMode = 'auto';
     try { var v = localStorage.getItem(THEME_KEY); if (THEME_MODES.indexOf(v) !== -1) themeMode = v; } catch (e) {}
