@@ -122,9 +122,9 @@
   </div>
   <div class="topbar-row row2">
     <a id="nav-map" href="/m/__SLUG__/">Map</a>
-    <a id="nav-flow" href="/m/__SLUG__/flow.html">Flow</a>
-    <a id="nav-arch" href="/m/__SLUG__/arch.html">Arch</a>
     <a id="nav-roadmap" href="/m/__SLUG__/roadmap.html">Roadmap</a>
+    <a id="nav-arch" href="/m/__SLUG__/arch.html">Arch</a>
+    <a id="nav-flow" href="/m/__SLUG__/flow.html">Flow</a>
     <a id="nav-erd" href="/m/__SLUG__/erd.html">ERD</a>
     <a id="nav-trace" href="/m/__SLUG__/trace.html">Traceability</a>
     <span id="tools"></span>
@@ -348,9 +348,16 @@
       if (e.target.closest && e.target.closest('.vnode')) return;
       hideCtx();
       wrap.classList.add('panning'); wrap.setPointerCapture(e.pointerId);
-      var lastX = e.clientX, lastY = e.clientY;
-      function move(ev) { viewState.tx += ev.clientX - lastX; viewState.ty += ev.clientY - lastY; lastX = ev.clientX; lastY = ev.clientY; applyView(); }
-      function up() { wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); wrap.removeEventListener('pointercancel', up); wrap.classList.remove('panning'); }
+      var lastX = e.clientX, lastY = e.clientY, moved = false;
+      function move(ev) {
+        var dx = ev.clientX - lastX, dy = ev.clientY - lastY;
+        if (!moved && Math.hypot(dx, dy) > 4) moved = true;
+        if (moved) { viewState.tx += dx; viewState.ty += dy; lastX = ev.clientX; lastY = ev.clientY; applyView(); }
+      }
+      function up() {
+        wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); wrap.removeEventListener('pointercancel', up); wrap.classList.remove('panning');
+        if (!moved) { selectedId = null; selectedLabel = null; updateChatState(); render(); }
+      }
       wrap.addEventListener('pointermove', move); wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
     });
     wrap.addEventListener('wheel', function (e) {
