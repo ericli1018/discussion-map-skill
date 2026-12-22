@@ -279,18 +279,6 @@
       svg.appendChild(p);
       if (e.label) { var lab = el('div', 'edge-label', typeof e.label === 'string' ? e.label : ''); lab.style.left = mx + 'px'; lab.style.top = ((ay + by) / 2) + 'px'; canvas.appendChild(lab); }
     });
-    canvas.addEventListener('contextmenu', function (e) {
-      if (e.target !== canvas) return;
-      e.preventDefault();
-      if (VIEW !== 'flow' && VIEW !== 'arch') return;
-      showCtx(e.clientX, e.clientY, [[T('ctxAddNode'), function () {
-        var f = editTarget(); if (!f) return;
-        var label = window.prompt(T('promptLabel')); if (label === null || !label.trim()) return;
-        f.nodes = f.nodes || [];
-        f.nodes.push({ id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label: label.trim(), kind: VIEW === 'flow' ? 'process' : 'service' });
-        postView();
-      }]]);
-    });
     wrap.appendChild(canvas); app.appendChild(wrap);
   }
 
@@ -313,6 +301,18 @@
   }
   document.addEventListener('pointerdown', function (e) { if (!ctxMenu.hidden && !ctxMenu.contains(e.target)) hideCtx(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hideCtx(); helpPop.hidden = true; } });
+  app.addEventListener('contextmenu', function (e) {
+    if (VIEW !== 'flow' && VIEW !== 'arch') return;
+    if (e.target.closest && (e.target.closest('.vnode') || e.target.closest('#chat'))) return;
+    e.preventDefault();
+    showCtx(e.clientX, e.clientY, [[T('ctxAddNode'), function () {
+      var f = editTarget(); if (!f) return;
+      var label = window.prompt(T('promptLabel')); if (label === null || !label.trim()) return;
+      f.nodes = f.nodes || [];
+      f.nodes.push({ id: 'n-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label: label.trim(), kind: VIEW === 'flow' ? 'process' : 'service' });
+      postView();
+    }]]);
+  });
   var NODE_KINDS = {
     flow: ['start', 'end', 'process', 'decision'],
     arch: ['service', 'datastore', 'queue', 'external', 'actor'],
