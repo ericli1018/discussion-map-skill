@@ -39,7 +39,12 @@ license: MIT
 5. 確保共享 server 在跑：`node <skill-dir>/server.mjs --ensure` → 讀輸出的 `URL_BASE=http://127.0.0.1:<port>`。
 6. 掛監看：用 Monitor 執行 `node <skill-dir>/watch-events.mjs docs/discussions/<slug>`（事件會以 `MAP EVENT <json>` 一行一則出現）。
 7. 產生 `index.html`：依 `html-skills:html-mind-map` 的編輯器互動／版面／樣式規範（**跳過它的 pre-flight，不要叫 `html-skills-listen`**），並完全遵守 `<skill-dir>/live-sync.md`（Submit URL、inline `submit.js`、SSE、浮動對話面板、點選不通知）。把 `submit.js` 內容 inline 進 HTML。
-8. 告知使用者開啟：`http://127.0.0.1:<port>/m/<slug>/`（不要把 token 印在對話裡；token 已經在 HTML 內）。
+8. 在主題資料夾寫 `open.url`（Windows Internet Shortcut，給 Windows Explorer 雙擊直接開瀏覽器）：
+   ```
+   [InternetShortcut]
+   URL=http://127.0.0.1:<port>/m/<slug>/
+   ```
+   並告知使用者開啟：`http://127.0.0.1:<port>/m/<slug>/`（不要把 token 印在對話裡；token 已經在 HTML 內）。
 
 ### 收到事件時
 
