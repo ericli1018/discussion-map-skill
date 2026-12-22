@@ -237,28 +237,33 @@ const server = http.createServer(async (req, res) => {
       const meta = topic(slug);
       const unread = unreadCount(slug);
       const updated = updatedAtOf(slug);
-      let updatedText = updated;
-      const dt = new Date(updated);
-      if (!isNaN(dt.getTime())) updatedText = dt.toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
-      return `<a class="topic" href="/m/${slug}/"><div><div class="title">${escapeHtml(meta.title)}</div><div class="meta"><span class="slug">${slug}</span><span>${escapeHtml(updatedText)}</span></div></div><span class="unread unread-${unread}${unread ? ' has' : ''}">${unread}</span></a>`;
+      return `<a class="topic" href="/m/${slug}/"><div><div class="title">${escapeHtml(meta.title)}</div><div class="meta"><span class="slug">${slug}</span><span class="updated" data-iso="${escapeHtml(updated)}"></span></div></div><span class="unread unread-${unread}${unread ? ' has' : ''}" data-unread="${unread}">${unread}</span></a>`;
     }).join('\n');
-    const body = cards || '<div class="empty">No topics yet. Ask Claude to open a discussion map.</div>';
+    const body = cards || '<div class="empty"></div>';
     sendHtml(res, 200, `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light" data-theme-mode="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>discussion-map</title>
 <style>
   :root { --bg:#f4f0e8; --ink:#1f2430; --muted:#6b7280; --card:#ffffff; --surface:#fffdf8; --border:#e2d8c8; --border-strong:#cbbfa9; --accent:#0f766e; --soft:#f1e9db; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#14171c; --ink:#e6e9ef; --muted:#9aa7b8; --card:#232a34; --surface:#1b2028; --border:#2c3440; --border-strong:#46505e; --accent:#2dd4bf; --soft:#242c36; }
+  html[data-theme="dark"] {
+    --bg:#14171c; --ink:#e6e9ef; --muted:#9aa7b8; --card:#232a34; --surface:#1b2028; --border:#2c3440; --border-strong:#46505e; --accent:#2dd4bf; --soft:#242c36;
   }
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif; }
   .wrap { max-width:860px; margin:0 auto; padding:36px 20px 56px; }
+  header { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
   header h1 { margin:0; font-size:26px; font-weight:700; letter-spacing:.01em; }
   header p { margin:6px 0 0; color:var(--muted); font-size:13px; }
+  .icon-btn { flex:none; width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid var(--border-strong); background:var(--card); color:var(--ink); cursor:pointer; }
+  .icon-btn:hover { border-color:var(--accent); }
+  .icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  #theme-btn svg { display:none; }
+  html[data-theme-mode="auto"] #theme-btn .ico-auto,
+  html[data-theme-mode="light"] #theme-btn .ico-light,
+  html[data-theme-mode="dark"] #theme-btn .ico-dark { display:block; }
   .grid { display:grid; gap:12px; margin-top:24px; }
   .topic { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:16px 18px; background:var(--surface); border:1px solid var(--border-strong); border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.04); text-decoration:none; color:inherit; transition:border-color .12s; }
   .topic:hover { border-color:var(--accent); }
@@ -273,12 +278,81 @@ const server = http.createServer(async (req, res) => {
 </head>
 <body>
   <div class="wrap">
-    <header><h1>discussion-map</h1><p>Open a topic to continue the conversation. Unread badge counts events since Claude last read them.</p></header>
+    <header>
+      <div><h1>discussion-map</h1><p id="subtitle"></p></div>
+      <button id="theme-btn" class="icon-btn" type="button" aria-label="Theme: Auto" title="Theme: Auto">
+        <svg class="ico-light" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="ico-dark" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="ico-auto" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>
+      </button>
+    </header>
     <div class="grid">
 ${body}
     </div>
-    <footer>discussion-map skill · MIT License · local server on 127.0.0.1</footer>
+    <footer id="home-footer"></footer>
   </div>
+  <script>
+  (function () {
+    var I18N = {
+      en: { subtitle: 'Open a topic to continue the conversation. Unread badge counts events since Claude last read them.', updated: 'Updated ', empty: 'No topics yet. Ask Claude to open a discussion map.', footer: 'discussion-map skill · MIT License · local server on 127.0.0.1', unreadAria: '{n} unread events', themeAuto: 'Theme: Auto', themeLight: 'Theme: Light', themeDark: 'Theme: Dark' },
+      'zh-TW': { subtitle: '點開主題繼續討論。未讀數是 Claude 上次讀取之後新增的事件。', updated: '更新：', empty: '還沒有主題。請 Claude 開一張討論地圖。', footer: 'discussion-map skill · MIT 授權 · 本機伺服器 127.0.0.1', unreadAria: '{n} 則未讀事件', themeAuto: '主題：自動', themeLight: '主題：日間', themeDark: '主題：夜間' },
+      'zh-CN': { subtitle: '点开主题继续讨论。未读数是 Claude 上次读取之后新增的事件。', updated: '更新：', empty: '还没有主题。请 Claude 开一张讨论地图。', footer: 'discussion-map skill · MIT 许可证 · 本地服务器 127.0.0.1', unreadAria: '{n} 条未读事件', themeAuto: '主题：自动', themeLight: '主题：日间', themeDark: '主题：夜间' },
+      ja: { subtitle: 'トピックを開いて議論を続けましょう。未読数は Claude が最後に読んでからの新しいイベント数です。', updated: '更新：', empty: 'まだトピックはありません。Claude に議論マップを開いてもらいましょう。', footer: 'discussion-map skill · MIT ライセンス · 127.0.0.1 のローカルサーバー', unreadAria: '{n} 件の未読イベント', themeAuto: 'テーマ：自動', themeLight: 'テーマ：ライト', themeDark: 'テーマ：ダーク' }
+    };
+    function detectLocale() {
+      var langs = [navigator.language || ''].concat(navigator.languages || []).map(function (s) { return String(s).toLowerCase(); });
+      for (var i = 0; i < langs.length; i++) {
+        var l = langs[i]; if (!l) continue;
+        if (l.indexOf('ja') === 0) return 'ja';
+        if (l.indexOf('zh-hant') === 0 || l.indexOf('zh-tw') === 0 || l.indexOf('zh-hk') === 0 || l.indexOf('zh-mo') === 0) return 'zh-TW';
+        if (l.indexOf('zh') === 0) return 'zh-CN';
+        if (l.indexOf('en') === 0) return 'en';
+      }
+      return 'en';
+    }
+    var LOCALE = detectLocale();
+    var STR = I18N[LOCALE] || I18N.en;
+    function T(k) { return STR[k] !== undefined ? STR[k] : I18N.en[k]; }
+    document.documentElement.lang = LOCALE === 'zh-TW' ? 'zh-Hant' : LOCALE === 'zh-CN' ? 'zh-Hans' : LOCALE;
+    document.getElementById('subtitle').textContent = T('subtitle');
+    document.getElementById('home-footer').textContent = T('footer');
+    var updatedEls = document.querySelectorAll('.updated');
+    for (var u = 0; u < updatedEls.length; u++) {
+      var el = updatedEls[u];
+      var iso = el.getAttribute('data-iso');
+      var dt = new Date(iso);
+      el.textContent = isNaN(dt.getTime()) ? iso : T('updated') + dt.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+    }
+    var unreadEls = document.querySelectorAll('.unread');
+    for (var n = 0; n < unreadEls.length; n++) {
+      var ue = unreadEls[n];
+      var label = T('unreadAria').replace('{n}', ue.getAttribute('data-unread') || ue.textContent.trim());
+      ue.setAttribute('aria-label', label); ue.title = label;
+    }
+    var emptyEl = document.querySelector('.empty');
+    if (emptyEl) emptyEl.textContent = T('empty');
+    var THEME_KEY = 'discussion-map:home:theme';
+    var THEME_MODES = ['auto', 'light', 'dark'];
+    var themeMode = 'auto';
+    try { var v = localStorage.getItem(THEME_KEY); if (THEME_MODES.indexOf(v) !== -1) themeMode = v; } catch (e) {}
+    var themeBtn = document.getElementById('theme-btn');
+    var themeMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    function applyTheme() {
+      var dark = themeMode === 'dark' || (themeMode === 'auto' && themeMQ && themeMQ.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.documentElement.dataset.themeMode = themeMode;
+      var label = T(themeMode === 'auto' ? 'themeAuto' : themeMode === 'light' ? 'themeLight' : 'themeDark');
+      themeBtn.setAttribute('aria-label', label); themeBtn.title = label;
+    }
+    if (themeMQ && themeMQ.addEventListener) themeMQ.addEventListener('change', applyTheme);
+    themeBtn.addEventListener('click', function () {
+      themeMode = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length];
+      try { localStorage.setItem(THEME_KEY, themeMode); } catch (e) {}
+      applyTheme();
+    });
+    applyTheme();
+  })();
+  </script>
 </body>
 </html>`);
     return;
