@@ -86,6 +86,8 @@ Optional `.vscode/tasks.json` in your repo (auto-ensure the shared server when V
 | `skills/discussion-map/live-sync.md` | Hard requirements for the generated HTML (SSE, chat panel, click rule) |
 | `skills/discussion-map/views.md` | Multi-view schemas (`flow.json`, `arch.json`, `roadmap.json`, `erd.json`), entities, typed links, traceability |
 | `skills/discussion-map/lint-topic.mjs` | Consistency/traceability linter (`node lint-topic.mjs <topicDir> [--json]`) |
+| `skills/discussion-map/templates/viewer.html` | Built-in fallback viewer for flow / arch / roadmap / ERD / trace pages |
+| `skills/discussion-map/adr-template.md` | ADR output template used by the skill's decision workflow |
 | `tests/` | `node:test` smoke + lifecycle tests (`node --test tests/*.test.mjs`) |
 
 Per-topic runtime data (created by Claude in your project, not part of this repo): `docs/discussions/<slug>/` with `meta.json`, `data.json`, `chat.json`, `index.html`, `state/events.log`, `state/cursor.json`. Add to your project's `.gitignore`:
@@ -112,8 +114,10 @@ docs/discussions/*/meta.json
 | GET | `/m/<slug>/links.json` | Typed cross-view links |
 | POST | `/m/<slug>/entity?t=<token>` | Create/update an entity (label, type, status, owner, …) |
 | POST | `/m/<slug>/link?t=<token>` | Create/update a typed link between view nodes |
+| POST | `/m/<slug>/view?t=<token>` | Validate and save a flow/arch/roadmap/erd view (`{view, data}`) |
+| GET | `/search?q=` | Search topics, entities and nodes across topics (used by home page) |
 | GET | `/m/<slug>/lint` | Consistency report `{ok, summary, issues}` |
-| GET | `/m/<slug>/flow.json` etc. | Optional view data (`flow`, `arch`, `roadmap`, `erd`) and `<view>.html` pages |
+| GET | `/m/<slug>/flow.json` etc. | Optional view data (`flow`, `arch`, `roadmap`, `erd`) and `<view>.html` pages (built-in viewer fallback if no topic HTML) |
 
 ### Security
 

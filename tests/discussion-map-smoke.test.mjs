@@ -311,3 +311,50 @@ test('built-in viewer templates are served for flow/arch/roadmap/erd/trace; unkn
     assert.equal((await fetch(url + '/m/a/nope.html')).status, 404);
   } finally { child.kill(); }
 });
+
+test('search finds topics by title, node label and entity fields across topics', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'alpha', { slug: 'alpha', title: 'Alpha Platform', sessionId: 's1', token: 'tokA' },
+    { title: 'Alpha Platform', updatedAt: 'x', tree: { id: 'r', label: 'Alpha', children: [{ id: 'auth', label: 'Auth Service' }] } });
+  fs.writeFileSync(path.join(aDir, 'entities.json'), JSON.stringify({ entities: { e_auth: { label: 'Auth Service', type: 'service', owner: 'team-a' } } }));
+  makeTopic(root, 'beta', { slug: 'beta', title: 'Beta', sessionId: 's2', token: 'tokB' }, { title: 'Beta', updatedAt: 'x', tree: { id: 'r', label: 'Beta', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const all = await fetch(url + '/search?q=').then((r) => r.json());
+    assert.equal(all.topics.length, 2);
+    const auth = await fetch(url + '/search?q=AUTH').then((r) => r.json());
+    assert.equal(auth.topics.length, 1);
+    assert.equal(auth.topics[0].slug, 'alpha');
+    const kinds = auth.topics[0].matches.map((m) => m.kind);
+    assert.ok(kinds.includes('entity'));
+    assert.ok(kinds.includes('node'));
+    const owner = await fetch(url + '/search?q=team-a').then((r) => r.json());
+    assert.equal(owner.topics[0].matches[0].id, 'e_auth');
+    const none = await fetch(url + '/search?q=zzzznope').then((r) => r.json());
+    assert.equal(none.topics.length, 0);
+  } finally { child.kill(); }
+});
+
+test('POST /view saves validated flow and arch data; rejects bad schema and token', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' }, { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const flow = { title: 'Login', nodes: [{ id: 's', kind: 'start', label: 'Start' }, { id: 'd', kind: 'decision', label: 'OK?' }], edges: [{ from: 's', to: 'd' }, { from: 'd', to: 's', label: 'no' }] };
+    const r1 = await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: flow }) });
+    assert.equal(r1.status, 200);
+    const body1 = await r1.json();
+    assert.equal(body1.ok, true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(aDir, 'flow.json'), 'utf8')), flow);
+    const arch = { nodes: [{ id: 'svc', kind: 'service', label: 'Svc' }], edges: [], groups: [{ id: 'g', label: 'GCP', members: ['svc'] }] };
+    const r2 = await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'arch', data: arch }) });
+    assert.equal(r2.status, 200);
+    assert.equal((await fetch(url + '/m/a/view?t=bad', { method: 'POST', body: JSON.stringify({ view: 'flow', data: flow }) })).status, 403);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'nope', data: {} }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: { nodes: [{ id: 'x', label: 'X', kind: 'bogus' }], edges: [] } }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: { nodes: [{ id: 'x', label: 'X' }], edges: [{ from: 'x', to: 'missing' }] } }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'erd', data: { tables: [{ id: 't' }] } }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/flow.html')).status, 200);
+    assert.equal(fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8').trim().split('\n').length, 2);
+  } finally { child.kill(); }
+});

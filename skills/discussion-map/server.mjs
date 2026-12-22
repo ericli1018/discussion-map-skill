@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { lintTopic, ENTITY_TYPES, ENTITY_STATUSES, RELATIONS, VIEWS } from './lint-topic.mjs';
+import { lintTopic, collectNodes, ENTITY_TYPES, ENTITY_STATUSES, RELATIONS, VIEWS } from './lint-topic.mjs';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ROOT_DEFAULT = path.resolve(process.cwd(), 'docs/discussions');
@@ -302,6 +302,75 @@ async function handleLink(req, res, slug, meta, token) {
   sendJson(res, 200, { ok: true, id });
 }
 
+const VIEW_KINDS = {
+  flow: { nodeKinds: ['start', 'end', 'process', 'decision'] },
+  arch: { nodeKinds: ['service', 'datastore', 'queue', 'external', 'actor'], edgeStyles: ['sync', 'async', 'optional', 'hot'] },
+  roadmap: {},
+  erd: {},
+};
+
+function validateView(view, data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'data must be object';
+  const spec = VIEW_KINDS[view];
+  if (view === 'flow' || view === 'arch') {
+    if (!Array.isArray(data.nodes)) return 'nodes must be array';
+    if (data.edges !== undefined && !Array.isArray(data.edges)) return 'edges must be array';
+    const ids = new Set();
+    for (const n of data.nodes) {
+      if (!n || typeof n !== 'object' || typeof n.id !== 'string' || !n.id || typeof n.label !== 'string') return 'node needs id and label';
+      if (ids.has(n.id)) return 'duplicate node id ' + n.id;
+      ids.add(n.id);
+      if (n.kind !== undefined && !spec.nodeKinds.includes(n.kind)) return 'bad node kind ' + n.kind;
+      if (n.entity !== undefined && typeof n.entity !== 'string') return 'entity must be string';
+    }
+    for (const e of data.edges || []) {
+      if (!e || typeof e !== 'object' || typeof e.from !== 'string' || typeof e.to !== 'string') return 'edge needs from and to';
+      if (!ids.has(e.from) || !ids.has(e.to)) return 'edge references missing node';
+      if (e.label !== undefined && typeof e.label !== 'string') return 'edge label must be string';
+      if (spec.edgeStyles && e.style !== undefined && !spec.edgeStyles.includes(e.style)) return 'bad edge style ' + e.style;
+    }
+    if (view === 'arch' && data.groups !== undefined) {
+      if (!Array.isArray(data.groups)) return 'groups must be array';
+      for (const g of data.groups) {
+        if (!g || typeof g.id !== 'string' || typeof g.label !== 'string' || !Array.isArray(g.members)) return 'bad group';
+      }
+    }
+    return null;
+  }
+  if (view === 'roadmap') {
+    if (data.items !== undefined && !Array.isArray(data.items)) return 'items must be array';
+    if (data.milestones !== undefined && !Array.isArray(data.milestones)) return 'milestones must be array';
+    for (const i of data.items || []) if (!i || typeof i.id !== 'string' || typeof i.label !== 'string') return 'item needs id and label';
+    for (const m of data.milestones || []) if (!m || typeof m.id !== 'string' || typeof m.label !== 'string') return 'milestone needs id and label';
+    return null;
+  }
+  if (view === 'erd') {
+    if (!Array.isArray(data.tables)) return 'tables must be array';
+    if (data.relations !== undefined && !Array.isArray(data.relations)) return 'relations must be array';
+    for (const t of data.tables) if (!t || typeof t.id !== 'string' || !Array.isArray(t.columns)) return 'table needs id and columns';
+    return null;
+  }
+  return 'unknown view';
+}
+
+async function handleView(req, res, slug, meta, token) {
+  if (token !== meta.token) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
+  const body = await readBody(req, SUBMIT_LIMIT);
+  if (body.tooLarge) { sendJson(res, 413, { ok: false, error: 'too large' }); return; }
+  let parsed;
+  try { parsed = JSON.parse(body.text); } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return; }
+  if (!parsed || typeof parsed !== 'object') { sendJson(res, 400, { ok: false, error: 'invalid view' }); return; }
+  const view = parsed.view;
+  if (!VIEW_KINDS[view]) { sendJson(res, 400, { ok: false, error: 'unknown view' }); return; }
+  const err = validateView(view, parsed.data);
+  if (err) { sendJson(res, 400, { ok: false, error: err }); return; }
+  const ts = new Date().toISOString();
+  fs.writeFileSync(path.join(topicDir(slug), view + '.json'), JSON.stringify(parsed.data, null, 2));
+  appendEvent(slug, { type: 'view', slug, view, ts });
+  push(slug, 'view:' + view, parsed.data);
+  sendJson(res, 200, { ok: true, view, lint: lintTopic(topicDir(slug)) });
+}
+
 async function handleMessage(req, res, slug, meta, token) {
   if (token !== meta.token) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
   const body = await readBody(req, MESSAGE_LIMIT);
@@ -368,7 +437,11 @@ const server = http.createServer(async (req, res) => {
   html[data-theme-mode="auto"] #theme-btn .ico-auto,
   html[data-theme-mode="light"] #theme-btn .ico-light,
   html[data-theme-mode="dark"] #theme-btn .ico-dark { display:block; }
-  .grid { display:grid; gap:12px; margin-top:24px; }
+  .searchbar { margin-top:16px; }
+  .searchbar input { width:100%; padding:8px 12px; border-radius:9px; border:1px solid var(--border-strong); background:var(--card); color:var(--ink); font:inherit; font-size:13px; }
+  .searchbar input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .grid { display:grid; gap:12px; margin-top:16px; }
+  .topic .chip { font-size:11px; background:var(--soft); border:1px solid var(--border); border-radius:999px; padding:1px 7px; color:var(--muted); }
   .topic { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:16px 18px; background:var(--surface); border:1px solid var(--border-strong); border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.04); text-decoration:none; color:inherit; transition:border-color .12s; }
   .topic:hover { border-color:var(--accent); }
   .topic .title { font-size:17px; font-weight:700; }
@@ -390,6 +463,7 @@ const server = http.createServer(async (req, res) => {
         <svg class="ico-auto" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>
       </button>
     </header>
+    <div class="searchbar"><input id="search" type="search" autocomplete="off"></div>
     <div class="grid">
 ${body}
     </div>
@@ -398,10 +472,10 @@ ${body}
   <script>
   (function () {
     var I18N = {
-      en: { subtitle: 'Open a topic to continue the conversation. Unread badge counts events since Claude last read them.', updated: 'Updated ', empty: 'No topics yet. Ask Claude to open a discussion map.', footer: 'discussion-map skill · MIT License · local server on 127.0.0.1', unreadAria: '{n} unread events', themeAuto: 'Theme: Auto', themeLight: 'Theme: Light', themeDark: 'Theme: Dark' },
-      'zh-TW': { subtitle: '點開主題繼續討論。未讀數是 Claude 上次讀取之後新增的事件。', updated: '更新：', empty: '還沒有主題。請 Claude 開一張討論地圖。', footer: 'discussion-map skill · MIT 授權 · 本機伺服器 127.0.0.1', unreadAria: '{n} 則未讀事件', themeAuto: '主題：自動', themeLight: '主題：日間', themeDark: '主題：夜間' },
-      'zh-CN': { subtitle: '点开主题继续讨论。未读数是 Claude 上次读取之后新增的事件。', updated: '更新：', empty: '还没有主题。请 Claude 开一张讨论地图。', footer: 'discussion-map skill · MIT 许可证 · 本地服务器 127.0.0.1', unreadAria: '{n} 条未读事件', themeAuto: '主题：自动', themeLight: '主题：日间', themeDark: '主题：夜间' },
-      ja: { subtitle: 'トピックを開いて議論を続けましょう。未読数は Claude が最後に読んでからの新しいイベント数です。', updated: '更新：', empty: 'まだトピックはありません。Claude に議論マップを開いてもらいましょう。', footer: 'discussion-map skill · MIT ライセンス · 127.0.0.1 のローカルサーバー', unreadAria: '{n} 件の未読イベント', themeAuto: 'テーマ：自動', themeLight: 'テーマ：ライト', themeDark: 'テーマ：ダーク' }
+      en: { subtitle: 'Open a topic to continue the conversation. Unread badge counts events since Claude last read them.', updated: 'Updated ', empty: 'No topics yet. Ask Claude to open a discussion map.', footer: 'discussion-map skill · MIT License · local server on 127.0.0.1', unreadAria: '{n} unread events', searchPlaceholder: 'Search topics and entities…', noResults: 'No matching topics or entities.', themeAuto: 'Theme: Auto', themeLight: 'Theme: Light', themeDark: 'Theme: Dark' },
+      'zh-TW': { subtitle: '點開主題繼續討論。未讀數是 Claude 上次讀取之後新增的事件。', updated: '更新：', empty: '還沒有主題。請 Claude 開一張討論地圖。', footer: 'discussion-map skill · MIT 授權 · 本機伺服器 127.0.0.1', unreadAria: '{n} 則未讀事件', searchPlaceholder: '搜尋主題與實體…', noResults: '找不到符合的主題或實體。', themeAuto: '主題：自動', themeLight: '主題：日間', themeDark: '主題：夜間' },
+      'zh-CN': { subtitle: '点开主题继续讨论。未读数是 Claude 上次读取之后新增的事件。', updated: '更新：', empty: '还没有主题。请 Claude 开一张讨论地图。', footer: 'discussion-map skill · MIT 许可证 · 本地服务器 127.0.0.1', unreadAria: '{n} 条未读事件', searchPlaceholder: '搜索主题与实体…', noResults: '找不到匹配的主题或实体。', themeAuto: '主题：自动', themeLight: '主题：日间', themeDark: '主题：夜间' },
+      ja: { subtitle: 'トピックを開いて議論を続けましょう。未読数は Claude が最後に読んでからの新しいイベント数です。', updated: '更新：', empty: 'まだトピックはありません。Claude に議論マップを開いてもらいましょう。', footer: 'discussion-map skill · MIT ライセンス · 127.0.0.1 のローカルサーバー', unreadAria: '{n} 件の未読イベント', searchPlaceholder: 'トピックとエンティティを検索…', noResults: '一致するトピックやエンティティはありません。', themeAuto: 'テーマ：自動', themeLight: 'テーマ：ライト', themeDark: 'テーマ：ダーク' }
     };
     function detectLocale() {
       var langs = [navigator.language || ''].concat(navigator.languages || []).map(function (s) { return String(s).toLowerCase(); });
@@ -420,6 +494,37 @@ ${body}
     document.documentElement.lang = LOCALE === 'zh-TW' ? 'zh-Hant' : LOCALE === 'zh-CN' ? 'zh-Hans' : LOCALE;
     document.getElementById('subtitle').textContent = T('subtitle');
     document.getElementById('home-footer').textContent = T('footer');
+    var searchInput = document.getElementById('search');
+    searchInput.placeholder = T('searchPlaceholder'); searchInput.setAttribute('aria-label', T('searchPlaceholder'));
+    var gridEl = document.querySelector('.grid');
+    function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+    function renderSearch(data) {
+      gridEl.textContent = '';
+      if (!data.topics.length) { gridEl.appendChild(mk('div', 'empty', T('noResults'))); return; }
+      data.topics.forEach(function (t) {
+        var a = mk('a', 'topic'); a.href = '/m/' + encodeURIComponent(t.slug) + '/';
+        var left = mk('div'); left.appendChild(mk('div', 'title', t.title));
+        var meta = mk('div', 'meta'); meta.appendChild(mk('span', 'slug', t.slug));
+        var iso = t.updatedAt || ''; var dt = new Date(iso);
+        meta.appendChild(mk('span', '', isNaN(dt.getTime()) ? iso : T('updated') + dt.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' })));
+        (t.matches || []).filter(function (m) { return m.kind !== 'topic'; }).slice(0, 4).forEach(function (m) {
+          meta.appendChild(mk('span', 'chip', m.label + (m.type ? ' · ' + m.type : '') + (m.status ? ' (' + m.status + ')' : '')));
+        });
+        left.appendChild(meta); a.appendChild(left);
+        var n = Number(t.unread) || 0;
+        var badge = mk('span', 'unread unread-' + n + (n ? ' has' : ''), String(n));
+        badge.setAttribute('aria-label', T('unreadAria').replace('{n}', n)); badge.title = badge.getAttribute('aria-label'); a.appendChild(badge);
+        gridEl.appendChild(a);
+      });
+    }
+    var searchTimer = null;
+    searchInput.addEventListener('input', function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        var q = searchInput.value.trim();
+        fetch('/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(renderSearch).catch(function () {});
+      }, 200);
+    });
     var updatedEls = document.querySelectorAll('.updated');
     for (var u = 0; u < updatedEls.length; u++) {
       var el = updatedEls[u];
@@ -462,7 +567,29 @@ ${body}
     return;
   }
 
-  const pub = pathname.match(/^\/m\/([^/]+)\/(events|submit|message|entity|link|lint)$/);
+  if (req.method === 'GET' && pathname === '/search') {
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+    const topics = [];
+    for (const slug of listTopics()) {
+      const meta = topic(slug);
+      const matches = [];
+      if (!q || meta.title.toLowerCase().includes(q) || slug.includes(q)) matches.push({ kind: 'topic', label: meta.title });
+      if (q) {
+        for (const [id, e] of Object.entries(readEntities(slug).entities || {})) {
+          const hay = [id, e.label, e.type, e.status, e.owner].filter(Boolean).join(' ').toLowerCase();
+          if (hay.includes(q)) matches.push({ kind: 'entity', id, label: e.label || id, type: e.type || '', status: e.status || '' });
+        }
+        for (const n of collectNodes(topicDir(slug))) {
+          if (n.label && n.label.toLowerCase().includes(q)) matches.push({ kind: 'node', view: n.view, nodeId: n.nodeId, label: n.label });
+        }
+      }
+      if (!q || matches.length) topics.push({ slug, title: meta.title, updatedAt: updatedAtOf(slug), unread: unreadCount(slug), matches: matches.slice(0, 12) });
+    }
+    sendJson(res, 200, { query: q, topics });
+    return;
+  }
+
+  const pub = pathname.match(/^\/m\/([^/]+)\/(events|submit|message|entity|link|lint|view)$/);
   if (pub) {
     const slug = pub[1];
     const action = pub[2];
@@ -488,6 +615,10 @@ ${body}
     }
     if (action === 'lint' && req.method === 'GET') {
       sendJson(res, 200, lintTopic(topicDir(slug)));
+      return;
+    }
+    if (action === 'view' && req.method === 'POST') {
+      try { await handleView(req, res, slug, meta, url.searchParams.get('t')); } catch (e) { sendJson(res, 500, { ok: false, error: e.message }); }
       return;
     }
     sendText(res, 404, 'not found');

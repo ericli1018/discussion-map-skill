@@ -79,6 +79,16 @@ license: MIT
 - 頁面同樣遵守 `live-sync.md`；跨視圖選取上下文用 `view` + `nodeId`（例如 chat 內容註明「Flow › Login」），Submit 時以各視圖自己的資料送出（`kind: 'discussion-map-tree'` / `'discussion-map-flow'` / `'discussion-map-arch'` / ...）。
 - 連結跳轉：頁面上 `related`／`sameEntity` link 可做 chip 或 link 標記，點擊開對應 `/<view>.html`（可帶 `?focus=<nodeId>`）。
 
+### 建立／更新視圖（flow／arch／roadmap／ERD）
+
+- API：`POST /m/<slug>/view?t=<token>`，body `{ "view": "flow"|"arch"|"roadmap"|"erd", "data": { ... } }`。server 會驗證 schema、寫入 `<view>.json`、記 `view` 事件、推 SSE、回傳 `{ok, view, lint}`。
+- 由 mind map 產生 flow／arch 的流程：
+  1. 讀 `data.json`（和 `entities.json`）；挑出相關節點。
+  2. 組出 view data（schema 見 `views.md`）：flow 用 `kind`（start/end/process/decision）＋帶 `label` 的 edges；arch 用 `kind`（service/datastore/queue/external/actor）＋ `style`（sync/async/optional/hot）＋ `groups`。共用概念用相同的 `entity` id（沒有就先用 entity API 建）。
+  3. POST `/m/<slug>/view?t=<token>`；把回傳的 `lint.issues` 修正後再試，直到 ok 或只剩可接受的 warning。
+  4. 告知使用者 `http://127.0.0.1:<port>/m/<slug>/flow.html`（或 `arch.html`、`roadmap.html`、`erd.html`、`trace.html`）。
+- 使用者要求「新增 flow／arch」時直接走這個流程，不要叫使用者手寫 JSON。
+
 ### 一致性檢查（lint）
 
 - 每次改完 entities／links／任一視圖資料後，跑：
@@ -94,6 +104,22 @@ license: MIT
 3. 用 links 把 requirement 接到 flow/arch 節點（`implements`/`tests`），把共用概念的節點指向同一 entity。
 4. 產 `trace.html` 看需求覆蓋與待決事項；跑 lint 修正 dangling／orphan／trace-gap。
 5. 回覆使用者時附上 lint 摘要與未決事項。
+
+## Review 流程（使用者說「review／看一下目前討論／有哪些待決」）
+
+1. 讀 `entities.json`、`links.json` 與各視圖檔案；跑 `node <skill-dir>/lint-topic.mjs docs/discussions/<slug> --json`（或 GET `/m/<slug>/lint`）。
+2. 向使用者摘要（用對話語言）：
+   - requirement 覆蓋率（`requirementsCovered/requirementsTotal`）與未覆蓋需求（`trace-gap`）；
+   - 待決 decision（`open-decision`，含 owner）；
+   - lint errors／warnings（missing entity、orphan entity、dangling link、sameEntity mismatch 等）；
+   - 建議下一步（補哪些 link、決定哪些 decision、要不要產 flow／arch／trace 頁）。
+3. 若使用者同意，依建議直接修資料或補視圖，修完再跑 lint 確認。
+
+## 產出 ADR（使用者說「把決定整理成 ADR／寫下決定」）
+
+1. 找出 `type: "decision"` 的 entity（優先 status `decided` 或使用者指定的那一筆），收集相關 links（`decides`／`implements`／`dependsOn`）與節點 note。
+2. 用 `adr-template.md` 的格式寫到 `docs/discussions/<slug>/adr/<entity-id>.md`（含 Context、Decision、Alternatives、Status、Owner、Links）。建立後在對話摘要路徑。
+3. 若 decision 尚未 decided，先列 alternatives 與待決事項，不要擅自標成 decided。
 
 ## Resume 流程（重開 VSCode／新 session）
 

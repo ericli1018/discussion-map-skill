@@ -101,6 +101,10 @@
 - 列出 `decision` entity 中 status !== `decided`/`deprecated` 的待決事項。
 - 可自動更新（SSE entities／links）。
 
+## 建立視圖 API
+
+`POST /m/<slug>/view?t=<token>` 接受 `{ "view": "flow"|"arch"|"roadmap"|"erd", "data": ... }`，驗證後寫入 `<view>.json`、記 `view` 事件、推 SSE `view:<view>`，回傳 `{ok, view, lint}`。不要把不合 schema 的 JSON 直接交給 viewer。
+
 ## 內建 viewer（免手寫 HTML）
 
 如果主題資料夾沒有 `flow.html`／`arch.html`／`roadmap.html`／`erd.html`／`trace.html`，server 會自動回退到 skill 內建的 `templates/viewer.html`（依 `__SLUG__`／`__VIEW__` 注入），該頁會：
