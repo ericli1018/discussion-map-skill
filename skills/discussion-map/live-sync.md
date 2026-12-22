@@ -47,6 +47,7 @@
   - 記住 `selectedNodeId` / `selectedLabel`，下一次送訊息時附帶 `nodeId`/`label`。
 - **絕對不可以**在點選時 POST、寫 `events.log`、呼叫 `submitToClaude`、或做任何會通知 Claude session 的動作。
 - 點空白處可清除選取；重新載入頁面後選取為空（不持久化）。
+- **未選取節點也可送出**：送出按鈕不 disabled；未選取節點時輸入框 placeholder 提示可「直接發問，或先點節點帶入上下文」（localized）；選取後切回一般 placeholder。
 - **空聊天提示**：沒有訊息時顯示引導文字；有選取節點時改成「正在討論「<label>」。輸入訊息送給 Claude…」，清除選取時恢復一般提示——文字只在前端切換，不寫事件。
 - **顯示子標按鈕**：topbar 放一個 icon button（只有 SVG icon，localized `aria-label`/`title`，`aria-pressed` 表示開關狀態），切換顯示節點 `note` 作為子標（節點標籤下方 12px 小字，最多 2 行截斷）；預設隱藏，狀態存 `localStorage['discussion-map:<slug>:subs']`；切換後重算連線位置（`renderLinks()`）。
 - **重置版面按鈕**：topbar 的「重置版面」也做成 icon button（只有 SVG icon + localized `aria-label`/`title`），不顯示文字。
