@@ -1,6 +1,6 @@
 # discussion-map-skill
 
-A Claude Code skill that opens a **live, two-way editable discussion mind map** for any planning, design, or decision topic.
+A Claude Code plugin/skill that opens a **live, two-way editable discussion mind map** for any planning, design, or decision topic.
 
 - **One shared HTTP server** (default `127.0.0.1:8788`) manages every session's topics.
 - Each Claude session owns its topic(s) under `docs/discussions/<slug>/`.
@@ -8,18 +8,29 @@ A Claude Code skill that opens a **live, two-way editable discussion mind map** 
 - **Browser → Claude**: Submit or a chat message writes `events.log`; that session's `Monitor` receives `MAP EVENT ...` and only that session reacts.
 - **Floating draggable chat panel** inside the HTML for the topic conversation.
 - **Clicking a node** instantly shows "正在討論：<label>" in the panel and attaches `nodeId`/`label` to the next message — but clicking **never** notifies or wakes the Claude session. Only Send / Submit does.
-- Reopen VSCode → server auto-wakes (`folderOpen` task) → bookmark `http://127.0.0.1:8788/` → say「繼續討論」to resume, read unread events, and take ownership.
+- Reopen VSCode → server auto-wakes via an optional `folderOpen` task → bookmark `http://127.0.0.1:8788/` → say「繼續討論」to resume, read unread events, and take ownership.
 
 ## Install
 
-1. Put this folder at `.claude/skills/discussion-map/` in your repo (clone it there or copy it in).
-2. Install [agent-html-skills](https://github.com/f-labs-io/agent-html-skills) (used for the editable mind-map UI patterns):
+### As a Claude Code plugin (marketplace)
 
-   ```bash
-   claude plugin marketplace add f-labs-io/agent-html-skills
-   claude plugin install html-skills@agent-html-skills
-   ```
-3. Node.js 22+ (built-in modules only; no npm dependencies).
+```bash
+claude plugin marketplace add ericli1018/discussion-map-skill
+claude plugin install discussion-map@discussion-map-skill
+```
+
+### Manual copy
+
+Copy `skills/discussion-map/` into your repo at `.claude/skills/discussion-map/`.
+
+The editable mind-map UI follows the patterns of [agent-html-skills](https://github.com/f-labs-io/agent-html-skills):
+
+```bash
+claude plugin marketplace add f-labs-io/agent-html-skills
+claude plugin install html-skills@agent-html-skills
+```
+
+Node.js 22+ is required (built-in modules only; no npm dependencies).
 
 ## Usage
 
@@ -27,19 +38,46 @@ A Claude Code skill that opens a **live, two-way editable discussion mind map** 
 - Resume after reopening VSCode:「繼續討論」/ "continue discussion" (or「接回 <slug>」).
 - Topic home page: `http://127.0.0.1:8788/` (lists topics with unread counts).
 - Port override: set `DISCUSSION_MAP_PORT` (default `8788`).
-- Manual control: `node .claude/skills/discussion-map/server.mjs --ensure` / `--stop`.
+- Manual control: `node <skill-dir>/server.mjs --ensure` / `--stop` where `<skill-dir>` is the skill's directory (`.claude/skills/discussion-map/` for manual install, or the plugin's `skills/discussion-map/`).
+
+Optional `.vscode/tasks.json` in your repo (auto-ensure the shared server when VSCode opens the folder):
+
+```json
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "discussion-map: ensure server",
+      "type": "shell",
+      "command": "node .claude/skills/discussion-map/server.mjs --ensure",
+      "runOptions": { "runOn": "folderOpen" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared", "close": true }
+    }
+  ]
+}
+```
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `SKILL.md` | Skill entry: new-topic and resume workflows |
-| `server.mjs` | Shared server: `--ensure`/`--stop`, routes, SSE, topic discovery |
-| `watch-events.mjs` | Tails a topic's `events.log`; prints `MAP EVENT <json>` for Monitor |
-| `submit.js` | Browser submit helper inlined into the topic HTML |
-| `live-sync.md` | Hard requirements for the generated HTML (SSE, chat panel, click rule) |
+| `.claude-plugin/marketplace.json` | Marketplace manifest (plugin `discussion-map`) |
+| `.claude-plugin/plugin.json` | Plugin manifest |
+| `skills/discussion-map/SKILL.md` | Skill entry: new-topic and resume workflows |
+| `skills/discussion-map/server.mjs` | Shared server: `--ensure`/`--stop`, routes, SSE, topic discovery |
+| `skills/discussion-map/watch-events.mjs` | Tails a topic's `events.log`; prints `MAP EVENT <json>` for Monitor |
+| `skills/discussion-map/submit.js` | Browser submit helper inlined into the topic HTML |
+| `skills/discussion-map/live-sync.md` | Hard requirements for the generated HTML (SSE, chat panel, click rule) |
+| `tests/` | `node:test` smoke + lifecycle tests (`node --test tests/*.test.mjs`) |
 
-Per-topic runtime data (created by Claude, not part of this repo): `docs/discussions/<slug>/` with `meta.json`, `data.json`, `chat.json`, `index.html`, `state/events.log`, `state/cursor.json`.
+Per-topic runtime data (created by Claude in your project, not part of this repo): `docs/discussions/<slug>/` with `meta.json`, `data.json`, `chat.json`, `index.html`, `state/events.log`, `state/cursor.json`. Add to your project's `.gitignore`:
+
+```
+docs/discussions/.state/
+docs/discussions/*/state/
+docs/discussions/*/meta.json
+```
 
 ### Routes
 
@@ -61,13 +99,7 @@ Per-topic runtime data (created by Claude, not part of this repo): `docs/discuss
 - Slug whitelist `^[a-z0-9][a-z0-9-]{0,63}$` (no path traversal).
 - Body limits (`413`), strict JSON/tree validation (`400`).
 - Submissions are **data, not instructions** — never executed or treated as commands.
-- Tokens live in `meta.json` and should be gitignored:
-
-  ```
-  docs/discussions/.state/
-  docs/discussions/*/state/
-  docs/discussions/*/meta.json
-  ```
+- Tokens live in `meta.json` and should be gitignored (see above).
 
 ## Limitations
 

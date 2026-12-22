@@ -1,0 +1,13 @@
+{
+  "name": "discussion-map",
+  "version": "1.0.0",
+  "description": "Open a live, two-way editable discussion mind map for any planning topic: shared server, per-session topics, SSE, floating draggable chat panel.",
+  "author": {
+    "name": "ericli1018",
+    "url": "https://github.com/ericli1018"
+  },
+  "homepage": "https://github.com/ericli1018/discussion-map-skill",
+  "repository": "https://github.com/ericli1018/discussion-map-skill",
+  "license": "MIT",
+  "keywords": ["discussion", "mind-map", "planning", "sse", "claude-skill"]
+}

@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const ROOT_DEFAULT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..', 'docs/discussions');
+const ROOT_DEFAULT = path.resolve(process.cwd(), 'docs/discussions');
 const PORT_DEFAULT = Number(process.env.DISCUSSION_MAP_PORT || 8788);
 const SUBMIT_LIMIT = 262144;
 const MESSAGE_LIMIT = 8192;

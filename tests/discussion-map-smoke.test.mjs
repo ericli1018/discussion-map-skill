@@ -1,0 +1,206 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const SERVER = path.resolve('skills/discussion-map/server.mjs');
+
+async function startServer(root) {
+  const child = spawn(process.execPath, [SERVER, '--root', root, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const url = await new Promise((resolve, reject) => {
+    let buf = '';
+    child.stdout.on('data', (d) => {
+      buf += d;
+      const m = buf.match(/URL_BASE=(http:\/\/127\.0\.0\.1:\d+)/);
+      if (m) resolve(m[1]);
+    });
+    child.on('exit', (code) => reject(new Error('server exited ' + code + ': ' + buf)));
+  });
+  return { child, url };
+}
+
+function makeTopic(root, slug, meta, data, events = [], cursor = null) {
+  const dir = path.join(root, slug);
+  fs.mkdirSync(path.join(dir, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta));
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(data));
+  fs.writeFileSync(path.join(dir, 'state', 'events.log'), events.map((e) => JSON.stringify(e)).join('\n') + (events.length ? '\n' : ''));
+  if (cursor) fs.writeFileSync(path.join(dir, 'state', 'cursor.json'), JSON.stringify(cursor));
+  return dir;
+}
+
+function tmpRoot() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dm-test-')); }
+
+test('health and home page list topics with unread count', async () => {
+  const root = tmpRoot();
+  makeTopic(root, 'alpha', { slug: 'alpha', title: 'Alpha <topic>', sessionId: 's1', token: 'tokA' },
+    { title: 'Alpha <topic>', updatedAt: '2026-12-22T10:00:00Z', tree: { id: 'r', label: 'Alpha', children: [] } },
+    [{ type: 'submit' }, { type: 'message' }], { lastIndex: 1 });
+  makeTopic(root, 'beta', { slug: 'beta', title: 'Beta', sessionId: 's2', token: 'tokB' },
+    { title: 'Beta', updatedAt: '2026-12-22T11:00:00Z', tree: { id: 'r', label: 'Beta', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const h = await fetch(url + '/health').then((r) => r.json());
+    assert.equal(h.name, 'discussion-map');
+    assert.equal(typeof h.pid, 'number');
+    const home = await fetch(url + '/');
+    assert.equal(home.status, 200);
+    const html = await home.text();
+    assert.match(html, /\/m\/alpha\//);
+    assert.match(html, /\/m\/beta\//);
+    assert.match(html, /Alpha &lt;topic&gt;/);
+    assert.match(html, /unread-1/);
+    assert.match(html, /unread-0/);
+  } finally { child.kill(); }
+});
+
+test('topic static files, missing chat defaults, and bad slug / unknown topic', async () => {
+  const root = tmpRoot();
+  makeTopic(root, 'alpha', { slug: 'alpha', title: 'Alpha', sessionId: 's1', token: 'tokA' },
+    { title: 'Alpha', updatedAt: 'x', tree: { id: 'r', label: 'Alpha', children: [] } });
+  fs.writeFileSync(path.join(root, 'alpha', 'index.html'), '<!doctype html><title>Alpha</title>');
+  const { child, url } = await startServer(root);
+  try {
+    assert.equal((await fetch(url + '/m/alpha/data.json')).status, 200);
+    assert.equal((await fetch(url + '/m/alpha/')).status, 200);
+    assert.deepEqual(await fetch(url + '/m/alpha/chat.json').then((r) => r.json()), { messages: [] });
+    assert.equal((await fetch(url + '/m/ghost/')).status, 404);
+    assert.equal((await fetch(url + '/m/Bad_Slug/')).status, 400);
+    assert.equal((await fetch(url + '/m/..%2Fetc/')).status, 400);
+  } finally { child.kill(); }
+});
+
+const ENVELOPE = (tree) => ({ skill: 'discussion-map', kind: 'discussion-map-tree', data: tree, version: 1 });
+
+test('submit writes data.json and events for topic A only; rejects bad token and bad input', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' },
+    { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'old', children: [] } });
+  const bDir = makeTopic(root, 'b', { slug: 'b', title: 'B', sessionId: 's2', token: 'tokB' },
+    { title: 'B', updatedAt: 'x', tree: { id: 'r', label: 'B', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const tree = { id: 'r', label: 'new root', children: [{ id: 'c1', label: 'child' }] };
+    const res = await fetch(url + '/m/a/submit?t=tokA', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ENVELOPE(tree)) });
+    assert.equal(res.status, 200);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(aDir, 'data.json'), 'utf8')).tree.label, 'new root');
+    const aEvents = fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8').trim().split('\n');
+    assert.equal(aEvents.length, 1);
+    assert.equal(JSON.parse(aEvents[0]).type, 'submit');
+    assert.equal(fs.readFileSync(path.join(bDir, 'data.json'), 'utf8'), JSON.stringify({ title: 'B', updatedAt: 'x', tree: { id: 'r', label: 'B', children: [] } }));
+    assert.equal(fs.readFileSync(path.join(bDir, 'state', 'events.log'), 'utf8'), '');
+
+    assert.equal((await fetch(url + '/m/a/submit?t=tokB', { method: 'POST', body: JSON.stringify(ENVELOPE(tree)) })).status, 403);
+    assert.equal((await fetch(url + '/m/a/submit', { method: 'POST', body: JSON.stringify(ENVELOPE(tree)) })).status, 403);
+    assert.equal((await fetch(url + '/m/a/submit?t=tokA', { method: 'POST', body: '{bad json' })).status, 400);
+    assert.equal((await fetch(url + '/m/a/submit?t=tokA', { method: 'POST', body: JSON.stringify({ data: { label: '' } }) })).status, 400);
+    const big = JSON.stringify({ data: { label: 'x', note: 'a'.repeat(300000) } });
+    assert.equal((await fetch(url + '/m/a/submit?t=tokA', { method: 'POST', body: big })).status, 413);
+    assert.equal(fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8').trim().split('\n').length, 1);
+  } finally { child.kill(); }
+});
+
+test('message appends chat.json with node context and rejects invalid input', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' },
+    { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    const res = await fetch(url + '/m/a/message?t=tokA', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'hi', nodeId: 'c1', label: 'Child' }) });
+    assert.equal(res.status, 200);
+    const chat = JSON.parse(fs.readFileSync(path.join(aDir, 'chat.json'), 'utf8'));
+    assert.equal(chat.messages.length, 1);
+    assert.equal(chat.messages[0].role, 'user');
+    assert.equal(chat.messages[0].nodeId, 'c1');
+    assert.equal(chat.messages[0].label, 'Child');
+    const ev = JSON.parse(fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8').trim());
+    assert.equal(ev.type, 'message');
+    assert.equal(ev.nodeId, 'c1');
+    assert.equal(ev.label, 'Child');
+    assert.equal((await fetch(url + '/m/a/message?t=tokA', { method: 'POST', body: JSON.stringify({ text: '   ' }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/message?t=tokA', { method: 'POST', body: JSON.stringify({ text: 'x', nodeId: 5 }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/message?t=tokA', { method: 'POST', body: JSON.stringify({ text: 'x', pad: 'a'.repeat(9000) }) })).status, 413);
+    assert.equal((await fetch(url + '/m/a/message?t=bad', { method: 'POST', body: JSON.stringify({ text: 'x' }) })).status, 403);
+  } finally { child.kill(); }
+});
+
+test('SSE events are isolated per topic slug', async () => {
+  const root = tmpRoot();
+  makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' }, { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  makeTopic(root, 'b', { slug: 'b', title: 'B', sessionId: 's2', token: 'tokB' }, { title: 'B', updatedAt: 'x', tree: { id: 'r', label: 'B', children: [] } });
+  const { child, url } = await startServer(root);
+  const open = async (slug) => {
+    const ac = new AbortController();
+    const res = await fetch(url + `/m/${slug}/events`, { signal: ac.signal });
+    const reader = res.body.getReader();
+    let text = '';
+    const pump = (async () => { try { while (true) { const { value, done } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); } } catch {} })();
+    return { ac, get text() { return text; }, pump };
+  };
+  try {
+    const a = await open('a'); const b = await open('b');
+    await new Promise((r) => setTimeout(r, 200));
+    await fetch(url + '/m/a/message?t=tokA', { method: 'POST', body: JSON.stringify({ text: 'ONLY_A' }) });
+    await new Promise((r) => setTimeout(r, 900));
+    assert.match(a.text, /event: chat/);
+    assert.match(a.text, /ONLY_A/);
+    assert.doesNotMatch(b.text, /ONLY_A/);
+    a.ac.abort(); b.ac.abort();
+  } finally { child.kill(); }
+});
+
+test('watch-events prints new event lines with MAP EVENT prefix', async () => {
+  const root = tmpRoot();
+  const dir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' }, { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  const log = path.join(dir, 'state', 'events.log');
+  fs.writeFileSync(log, JSON.stringify({ type: 'old' }) + '\n');
+  const watcher = spawn(process.execPath, [path.resolve('skills/discussion-map/watch-events.mjs'), dir], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  watcher.stdout.on('data', (d) => { out += d; });
+  await new Promise((r) => setTimeout(r, 300));
+  fs.appendFileSync(log, JSON.stringify({ type: 'message', text: 'hi' }) + '\n');
+  await new Promise((r) => setTimeout(r, 900));
+  watcher.kill();
+  assert.equal(out.trim(), 'MAP EVENT ' + JSON.stringify({ type: 'message', text: 'hi' }));
+});
+
+test('message with unreadable chat.json returns 500 and leaves files untouched', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' },
+    { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  fs.writeFileSync(path.join(aDir, 'chat.json'), '{broken');
+  const { child, url } = await startServer(root);
+  try {
+    const res = await fetch(url + '/m/a/message?t=tokA', { method: 'POST', body: JSON.stringify({ text: 'hi' }) });
+    assert.equal(res.status, 500);
+    assert.equal(fs.readFileSync(path.join(aDir, 'chat.json'), 'utf8'), '{broken');
+    assert.equal(fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8'), '');
+  } finally { child.kill(); }
+});
+
+test('SSE poller retries when an intermediate data.json write is invalid JSON', async () => {
+  const root = tmpRoot();
+  const aDir = makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' },
+    { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'old', children: [] } });
+  const dataFile = path.join(aDir, 'data.json');
+  const { child, url } = await startServer(root);
+  const ac = new AbortController();
+  const res = await fetch(url + '/m/a/events', { signal: ac.signal });
+  const reader = res.body.getReader();
+  let text = '';
+  (async () => { try { while (true) { const { value, done } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); } } catch {} })();
+  try {
+    await new Promise((r) => setTimeout(r, 600));
+    const fixedMtime = new Date(1700000000000);
+    fs.writeFileSync(dataFile, '{broken');
+    fs.utimesSync(dataFile, fixedMtime, fixedMtime);
+    await new Promise((r) => setTimeout(r, 900));
+    fs.writeFileSync(dataFile, JSON.stringify({ title: 'A', updatedAt: 'y', tree: { id: 'r', label: 'recovered', children: [] } }));
+    fs.utimesSync(dataFile, fixedMtime, fixedMtime);
+    await new Promise((r) => setTimeout(r, 900));
+    ac.abort();
+    assert.match(text, /recovered/);
+  } finally { ac.abort(); child.kill(); }
+});

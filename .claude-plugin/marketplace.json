@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "discussion-map-skill",
+  "description": "A Claude Code skill for live, two-way editable discussion mind maps with a shared local server, SSE updates, and a floating chat panel.",
+  "owner": {
+    "name": "ericli1018",
+    "url": "https://github.com/ericli1018"
+  },
+  "plugins": [
+    {
+      "name": "discussion-map",
+      "description": "Open a live, two-way editable discussion mind map for any planning topic: shared server, per-session topics, SSE, floating draggable chat panel.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}

@@ -7,7 +7,7 @@
 - 在 HTML 最前面（其他 script 之前）設定：
   `window.__CLAUDE_SUBMIT_URL__ = 'http://127.0.0.1:<port>/m/<slug>/submit?t=<token>';`
   （port、slug、token 由呼叫端提供；`<token>` 取自 `docs/discussions/<slug>/meta.json`）。
-- 把 `.claude/skills/discussion-map/submit.js` 的內容整個 inline 到 `<script>` 裡（保留註解）。
+- 把 `<skill-dir>/submit.js`（與本檔同目錄的 `submit.js`）的內容整個 inline 到 `<script>` 裡（保留註解）。
 - 對話面板的送出按鈕改 POST `http://127.0.0.1:<port>/m/<slug>/message?t=<token>`，body `{text, nodeId, label}`。
 
 ## 2. 資料與 Submit
