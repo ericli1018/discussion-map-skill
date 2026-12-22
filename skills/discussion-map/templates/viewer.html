@@ -17,6 +17,7 @@
   .topbar a, .topbar button { font:inherit; font-size:13px; padding:5px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--card); color:var(--ink); text-decoration:none; cursor:pointer; }
   .topbar a:hover, .topbar button:hover { border-color:var(--accent); }
   .topbar a.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .topbar .topbar-title { font-size:16px; font-weight:700; margin:0; letter-spacing:.01em; }
   .topbar .spacer { flex:1; }
   .topbar .icon-btn { width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
   .topbar .icon-btn:focus-visible, .topbar a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -74,6 +75,7 @@
     <a id="back" class="icon-btn" href="/" aria-label="Back">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
     </a>
+    <h1 id="view-title" class="topbar-title">__TITLE__</h1>
     <span class="spacer"></span>
     <span id="status" class="muted"></span>
     <button id="help-btn" class="icon-btn" type="button" aria-label="How to use" title="How to use">
@@ -128,6 +130,9 @@
   var statusEl = document.getElementById('status');
   var navMap = { map:'nav-map', flow:'nav-flow', arch:'nav-arch', roadmap:'nav-roadmap', erd:'nav-erd', trace:'nav-trace' };
   document.getElementById(navMap[VIEW] || 'nav-map').className = 'active';
+  var viewTitleKeys = { flow:'flowTitle', arch:'archTitle', roadmap:'roadmapTitle', erd:'erdTitle', trace:'traceTitle' };
+  var viewTitleEl = document.getElementById('view-title');
+  if (viewTitleKeys[VIEW]) viewTitleEl.textContent = viewTitleEl.textContent + ' — ' + T(viewTitleKeys[VIEW]);
   var navKeys = { 'nav-map':'navMap','nav-flow':'navFlow','nav-arch':'navArch','nav-roadmap':'navRoadmap','nav-erd':'navErd','nav-trace':'navTrace' };
   Object.keys(navKeys).forEach(function (id) { document.getElementById(id).textContent = T(navKeys[id]); });
   var backEl = document.getElementById('back'); backEl.setAttribute('aria-label', T('backHome')); backEl.title = T('backHome');
