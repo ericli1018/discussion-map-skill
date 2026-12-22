@@ -7,8 +7,8 @@ A Claude Code plugin/skill that opens a **live, two-way editable discussion mind
 - **Claude → browser**: edits to `data.json` / `chat.json` push instantly over SSE — only to that topic's page.
 - **Browser → Claude**: Submit or a chat message writes `events.log`; that session's `Monitor` receives `MAP EVENT ...` and only that session reacts.
 - **Floating draggable chat panel** inside the HTML for the topic conversation.
-- **Clicking a node** instantly shows "正在討論：<label>" in the panel and attaches `nodeId`/`label` to the next message — but clicking **never** notifies or wakes the Claude session. Only Send / Submit does.
-- Reopen VSCode → server auto-wakes via an optional `folderOpen` task → bookmark `http://127.0.0.1:8788/` → say「繼續討論」to resume, read unread events, and take ownership.
+- **Clicking a node** instantly shows "Discussing: <label>" in the panel and attaches `nodeId`/`label` to the next message — but clicking **never** notifies or wakes the Claude session. Only Send / Submit does.
+- Reopen VSCode → server auto-wakes via an optional `folderOpen` task → bookmark `http://127.0.0.1:8788/` → say "continue discussion" to resume, read unread events, and take ownership.
 
 ## Screenshots
 
@@ -48,8 +48,8 @@ Node.js 22+ is required (built-in modules only; no npm dependencies).
 
 ## Usage
 
-- New topic: ask Claude「開一張討論地圖討論 X」/ "open a discussion map for X".
-- Resume after reopening VSCode:「繼續討論」/ "continue discussion" (or「接回 <slug>」).
+- New topic: ask Claude "open a discussion map for X" (or "map out X").
+- Resume after reopening VSCode: say "continue discussion" (or "resume <slug>").
 - Topic home page: `http://127.0.0.1:8788/` (lists topics with unread counts).
 - Port override: set `DISCUSSION_MAP_PORT` (default `8788`).
 - Manual control: `node <skill-dir>/server.mjs --ensure` / `--stop` where `<skill-dir>` is the skill's directory (`.claude/skills/discussion-map/` for manual install, or the plugin's `skills/discussion-map/`).
