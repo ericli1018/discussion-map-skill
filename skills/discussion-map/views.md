@@ -101,6 +101,16 @@
 - 列出 `decision` entity 中 status !== `decided`/`deprecated` 的待決事項。
 - 可自動更新（SSE entities／links）。
 
+## 內建 viewer（免手寫 HTML）
+
+如果主題資料夾沒有 `flow.html`／`arch.html`／`roadmap.html`／`erd.html`／`trace.html`，server 會自動回退到 skill 內建的 `templates/viewer.html`（依 `__SLUG__`／`__VIEW__` 注入），該頁會：
+- 讀對應的 `<view>.json` 與 `entities.json`（label/note/color 以 entity 為準）
+- 畫 flow／arch 的節點與邊（async 虛線）、roadmap 時間軸與 today 線、ERD 表與關聯
+- `trace.html` 讀 `entities.json`、`links.json`、`lint` 顯示需求覆蓋與待決 decision
+- 用 SSE（`entities`、`links`、`view:<name>`）即時更新
+
+需要更華麗的視圖時，可在主題資料夾放同名 HTML 覆寫（仍遵守 `live-sync.md`）。
+
 ## 一致性檢查（lint）
 
 - `GET /m/<slug>/lint` 回傳 `{ ok, summary, issues }`；或執行 `node lint-topic.mjs docs/discussions/<slug>`（加 `--json` 輸出 JSON，有 error 回 exit 1）。

@@ -295,3 +295,19 @@ test('lint returns ok for a clean topic with covered requirement', async () => {
     assert.equal(lint.summary.requirementsTotal, 1);
   } finally { child.kill(); }
 });
+
+test('built-in viewer templates are served for flow/arch/roadmap/erd/trace; unknown html is 404', async () => {
+  const root = tmpRoot();
+  makeTopic(root, 'a', { slug: 'a', title: 'A', sessionId: 's1', token: 'tokA' }, { title: 'A', updatedAt: 'x', tree: { id: 'r', label: 'A', children: [] } });
+  const { child, url } = await startServer(root);
+  try {
+    for (const view of ['flow', 'arch', 'roadmap', 'erd', 'trace']) {
+      const res = await fetch(url + '/m/a/' + view + '.html');
+      assert.equal(res.status, 200, view);
+      const html = await res.text();
+      assert.match(html, new RegExp("var SLUG = 'a';"));
+      assert.match(html, new RegExp("var VIEW = '" + view + "';"));
+    }
+    assert.equal((await fetch(url + '/m/a/nope.html')).status, 404);
+  } finally { child.kill(); }
+});
