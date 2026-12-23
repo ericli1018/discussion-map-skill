@@ -208,7 +208,30 @@
   function fetchJson(url, fallback) { return fetch(url).then(function (r) { return r.ok ? r.json() : fallback; }).catch(function () { return fallback; }); }
   function entitiesMap(doc) { return (doc && doc.entities) ? doc.entities : {}; }
   function resolve(n, ents) { var e = n.entity && ents[n.entity]; return { label: e ? e.label : (n.label || n.id), note: (e && e.note) || n.note || '', type: (e && e.type) || n.kind || '', status: (e && e.status) || n.status || '' }; }
-  function kindLabel(kind) { var key = (VIEW === 'flow' ? 'flowKind_' : 'archKind_') + kind; return STR[key] !== undefined ? STR[key] : (I18N.en[key] !== undefined ? I18N.en[key] : kind); }
+  function customKind(kind) {
+    var list = currentDoc && currentDoc.kinds;
+    if (!Array.isArray(list)) return null;
+    for (var i = 0; i < list.length; i++) {
+      var k = list[i], id = typeof k === 'string' ? k : (k && k.id);
+      if (id === kind) return { id: id, label: (k && typeof k === 'object' && k.label) || id };
+    }
+    return null;
+  }
+  function kindLabel(kind) {
+    var c = customKind(kind); if (c) return c.label;
+    var key = (VIEW === 'flow' ? 'flowKind_' : 'archKind_') + kind;
+    return STR[key] !== undefined ? STR[key] : (I18N.en[key] !== undefined ? I18N.en[key] : kind);
+  }
+  function viewKindDefs(view) {
+    var out = (NODE_KINDS[view] || []).map(function (k) { return { id: k, label: kindLabel(k) }; });
+    var list = currentDoc && currentDoc.kinds;
+    if (Array.isArray(list)) list.forEach(function (k) {
+      var id = typeof k === 'string' ? k : (k && k.id);
+      if (!id || out.some(function (o) { return o.id === id; })) return;
+      out.push({ id: id, label: (k && typeof k === 'object' && k.label) || id });
+    });
+    return out;
+  }
   function edgeStyleLabel(style) { var key = 'edgeStyle_' + style; return STR[key] !== undefined ? STR[key] : (I18N.en[key] !== undefined ? I18N.en[key] : style); }
   function nodeCard(n, ents) { var r = resolve(n, ents); var d = el('div', 'vnode' + (n.kind ? ' ' + n.kind : '')); d.appendChild(el('span', '', r.label)); if (r.note) d.appendChild(el('span', 'sub', r.note)); var kind = n.kind || r.type || ''; if (kind) d.appendChild(el('span', 'kind-chip', kindLabel(kind)));
     d.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); openNodeMenu(n, e.clientX, e.clientY); });
@@ -670,9 +693,8 @@
       }));
     }]);
     items.push([T('ctxKind'), function () {
-      var kinds = NODE_KINDS[VIEW] || [];
-      showCtx(x, y, kinds.map(function (k) {
-        return [kindLabel(k), function () { n.kind = k; postView(); }];
+      showCtx(x, y, viewKindDefs(VIEW).map(function (k) {
+        return [k.label, function () { n.kind = k.id; postView(); }];
       }));
     }]);
     items.push([T('ctxDelete'), function () { deleteNode(n); }]);
@@ -685,7 +707,7 @@
       if (stale(gen)) return; app.textContent = '';
       if (!doc) { app.appendChild(el('div', 'empty', T('emptyFlow'))); return; }
       var flows = flowList(doc);
-      if (!Array.isArray(doc.flows)) doc = { title: doc.title, flows: flows };
+      if (!Array.isArray(doc.flows)) doc = { title: doc.title, flows: flows, kinds: doc.kinds };
       currentDoc = doc;
       if (!flows.some(function (f) { return f.id === selectedFlowId; })) {
         var focusFlow = focusPending && focusId ? flows.filter(function (f) { return (f.nodes || []).some(function (n) { return n.id === focusId; }); })[0] : null;

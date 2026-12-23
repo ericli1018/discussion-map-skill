@@ -302,7 +302,21 @@ async function handleLink(req, res, slug, meta, token) {
   sendJson(res, 200, { ok: true, id });
 }
 
-function validateFlowGraph(flow) {
+function validateKindDefs(kinds) {
+  if (kinds === undefined) return { ids: [], error: null };
+  if (!Array.isArray(kinds)) return { ids: [], error: 'kinds must be array' };
+  const seen = new Set();
+  for (const k of kinds) {
+    const id = typeof k === 'string' ? k : (k && k.id);
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) return { ids: [], error: 'bad kind definition' };
+    if (k && typeof k === 'object' && k.label !== undefined && typeof k.label !== 'string') return { ids: [], error: 'kind label must be string' };
+    if (seen.has(id)) return { ids: [], error: 'duplicate kind ' + id };
+    seen.add(id);
+  }
+  return { ids: [...seen], error: null };
+}
+
+function validateFlowGraph(flow, extraKinds) {
   if (!flow || typeof flow !== 'object') return 'flow must be object';
   if (!Array.isArray(flow.nodes)) return 'nodes must be array';
   if (flow.edges !== undefined && !Array.isArray(flow.edges)) return 'edges must be array';
@@ -310,12 +324,13 @@ function validateFlowGraph(flow) {
     const a = flow.anchor;
     if (!a || typeof a !== 'object' || !VIEWS.includes(a.view) || !(a.node === null || typeof a.node === 'string')) return 'bad anchor';
   }
+  const allowedKinds = ['start', 'end', 'process', 'decision'].concat(extraKinds || []);
   const ids = new Set();
   for (const n of flow.nodes) {
     if (!n || typeof n !== 'object' || typeof n.id !== 'string' || !n.id || typeof n.label !== 'string') return 'node needs id and label';
     if (ids.has(n.id)) return 'duplicate node id ' + n.id;
     ids.add(n.id);
-    if (n.kind !== undefined && !['start', 'end', 'process', 'decision'].includes(n.kind)) return 'bad node kind ' + n.kind;
+    if (n.kind !== undefined && !allowedKinds.includes(n.kind)) return 'bad node kind ' + n.kind;
     if (n.entity !== undefined && typeof n.entity !== 'string') return 'entity must be string';
   }
   for (const e of flow.edges || []) {
@@ -328,6 +343,8 @@ function validateFlowGraph(flow) {
 
 function normalizeFlow(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: 'data must be object' };
+  const kd = validateKindDefs(data.kinds);
+  if (kd.error) return { error: kd.error };
   if (Array.isArray(data.flows)) {
     const ids = new Set();
     const flows = [];
@@ -336,7 +353,7 @@ function normalizeFlow(data) {
       if (ids.has(f.id)) return { error: 'duplicate flow id ' + f.id };
       ids.add(f.id);
       if (f.title !== undefined && typeof f.title !== 'string') return { error: 'flow title must be string' };
-      const err = validateFlowGraph(f);
+      const err = validateFlowGraph(f, kd.ids);
       if (err) return { error: err };
       const out = { id: f.id, title: f.title || f.id, anchor: f.anchor || null, nodes: f.nodes, edges: f.edges || [] };
       if (f.layout !== undefined) out.layout = f.layout;
@@ -344,13 +361,15 @@ function normalizeFlow(data) {
     }
     const out = { title: typeof data.title === 'string' ? data.title : '' };
     if (data.title === undefined) delete out.title;
+    if (data.kinds !== undefined) out.kinds = data.kinds;
     out.flows = flows;
     return { data: out };
   }
-  const err = validateFlowGraph(data);
+  const err = validateFlowGraph(data, kd.ids);
   if (err) return { error: err };
   const out = { title: typeof data.title === 'string' ? data.title : '' };
   if (data.title === undefined) delete out.title;
+  if (data.kinds !== undefined) out.kinds = data.kinds;
   const flow = { id: 'default', title: data.title || 'Flow', anchor: null, nodes: data.nodes, edges: data.edges || [] };
   if (data.layout !== undefined) flow.layout = data.layout;
   out.flows = [flow];
@@ -370,12 +389,18 @@ function validateView(view, data) {
   if (view === 'flow' || view === 'arch') {
     if (!Array.isArray(data.nodes)) return 'nodes must be array';
     if (data.edges !== undefined && !Array.isArray(data.edges)) return 'edges must be array';
+    const allowedKinds = spec.nodeKinds.concat();
+    if (view === 'arch') {
+      const kd = validateKindDefs(data.kinds);
+      if (kd.error) return kd.error;
+      allowedKinds.push(...kd.ids);
+    }
     const ids = new Set();
     for (const n of data.nodes) {
       if (!n || typeof n !== 'object' || typeof n.id !== 'string' || !n.id || typeof n.label !== 'string') return 'node needs id and label';
       if (ids.has(n.id)) return 'duplicate node id ' + n.id;
       ids.add(n.id);
-      if (n.kind !== undefined && !spec.nodeKinds.includes(n.kind)) return 'bad node kind ' + n.kind;
+      if (n.kind !== undefined && !allowedKinds.includes(n.kind)) return 'bad node kind ' + n.kind;
       if (n.entity !== undefined && typeof n.entity !== 'string') return 'entity must be string';
     }
     for (const e of data.edges || []) {

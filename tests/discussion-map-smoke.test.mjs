@@ -361,10 +361,15 @@ test('POST /view saves validated flow and arch data; rejects bad schema and toke
     assert.equal((await fetch(url + '/m/a/view?t=bad', { method: 'POST', body: JSON.stringify({ view: 'flow', data: flow }) })).status, 403);
     assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'nope', data: {} }) })).status, 400);
     assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: { nodes: [{ id: 'x', label: 'X', kind: 'bogus' }], edges: [] } }) })).status, 400);
+    const archCustom = { kinds: [{ id: 'cache', label: 'Cache' }, 'gateway'], nodes: [{ id: 'c', kind: 'cache', label: 'Redis' }, { id: 'g', kind: 'gateway', label: 'GW' }], edges: [] };
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'arch', data: archCustom }) })).status, 200);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'arch', data: { kinds: [{ id: 'bad kind' }], nodes: [], edges: [] } }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'arch', data: { kinds: [{ id: 'cache' }, { id: 'cache' }], nodes: [], edges: [] } }) })).status, 400);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'arch', data: { nodes: [{ id: 'x', label: 'X', kind: 'cache' }], edges: [] } }) })).status, 400);
     assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: { nodes: [{ id: 'x', label: 'X' }], edges: [{ from: 'x', to: 'missing' }] } }) })).status, 400);
     assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'erd', data: { tables: [{ id: 't' }] } }) })).status, 400);
     assert.equal((await fetch(url + '/m/a/flow.html')).status, 200);
-    assert.equal(fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8').trim().split('\n').length, 2);
+    assert.equal(fs.readFileSync(path.join(aDir, 'state', 'events.log'), 'utf8').trim().split('\n').length, 3);
   } finally { child.kill(); }
 });
 
@@ -383,6 +388,9 @@ test('flow view supports multiple anchored flows and rejects duplicate ids / bad
     assert.equal(saved.flows.length, 2);
     assert.equal(saved.flows[0].anchor.node, 'auth');
     assert.equal(saved.flows[1].id, 'f-refresh');
+    const customFlow = { kinds: [{ id: 'retry', label: 'Retry' }], flows: [{ id: 'f-c', title: 'C', anchor: null, nodes: [{ id: 'a', label: 'A', kind: 'retry' }], edges: [] }] };
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: customFlow }) })).status, 200);
+    assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: { flows: [{ id: 'f-x', title: 'X', anchor: null, nodes: [{ id: 'a', label: 'A', kind: 'retry' }], edges: [] }] } }) })).status, 400);
     const dup = { flows: [doc.flows[0], doc.flows[0]] };
     assert.equal((await fetch(url + '/m/a/view?t=tokA', { method: 'POST', body: JSON.stringify({ view: 'flow', data: dup }) })).status, 400);
     const badAnchor = { flows: [{ id: 'f1', title: 'x', anchor: { view: 'nope', node: 'auth' }, nodes: [], edges: [] }] };
